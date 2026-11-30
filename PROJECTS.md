@@ -369,6 +369,12 @@
 - **זהירות:** שליחה רק ל-gagula22@gmail.com; מחיקה = trash בלבד ורק אחרי אישור כפול בכרטיס; הכללים ב-`classify` זהים לסקיל gmail-topic-summary. הטוקן לא נשמר.
 - **משימות פתוחות:** בדיקה חיה מול Gmail אחרי יצירת Client ID; כוונון כללים.
 
+### P-94 · קישור לגרפי ביטקוין (btc-charts)
+- **בבעלות:** `js/features/btccharts/index.js` (כרטיס ב-`DASHBOARD_WIDGETS`, order 20). אין namespace, אין Store, אין Firebase, אין CSS.
+- **נקודות מגע:** index.html (script בלבד).
+- **מה זה:** קישורים לאתר הנפרד https://gagula22.github.io/btc-charts/ (ריפו gagula22/btc-charts): פתח את האתר, אלטקוינים, MVRV, Rainbow, Power Law.
+- **משימות פתוחות:** אין.
+
 ### P-91 · לוח תובנות
 - **בבעלות:** `js/views/insights/` — index/charts (Chart.js מקומי, טעינה עצלה)
 - **זהירות:** אין unmount-hook — הריסת גרפים בכל רינדור; subscribe בודק `document.contains`.
