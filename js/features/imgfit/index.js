@@ -3,6 +3,14 @@
  * רץ פעם אחת אחרי טעינה: כל דף שעובר 900KB — תמונותיו נדחסות בהדרגה עד שהדף
  * נכנס מתחת לגבול, ואז הוא נשמר ומסתנכרן לענן. חינמי, ללא Blaze. הדחיסה בכל
  * סבב מתבצעת מהמקור (לא מצטברת), כדי לא לאבד איכות מיותרת.
+ *
+ * עודכן 15.12.2026 (מחשבים חלשים — "האתר נתקע ומתרענן"):
+ *  1. בדיקת-גודל זולה קודם: אורך הטקסט בלבד. נושא שאורכו קטן מ-LIMIT/3 תווים לא יכול לעבור
+ *     LIMIT בייטים (תו = עד 3 בייטים ב-UTF-8) — מדלגים בלי JSON.stringify+TextEncoder על כל המחברת.
+ *  2. זיכרון "כבר טופל": נושא שכבר עבר דחיסה ונשאר באותה גרסה (updatedAt) לא נדחס שוב בכל טעינה.
+ *     קודם, נושא שאי אפשר להכניס מתחת לגבול פוענח וקודד מחדש (כל תמונה × 5 סבבים) בכל פתיחת אתר.
+ *     הזיכרון מקומי למכשיר (localStorage 'imgfit-done'), וכל עריכה בנושא (updatedAt חדש) מחזירה אותו לבדיקה.
+ *  3. ההרצה מחכה לזמן פנוי של הדפדפן (requestIdleCallback) ונותנת לדף לנשום בין נושא לנושא.
  */
 (function () {
   var LIMIT = 900 * 1024;
@@ -60,22 +68,54 @@
     return Object.assign({}, t, { body: div.innerHTML, updatedAt: Date.now() });
   }
 
+  // בדיקה זולה: אורך הטקסט בלבד (בלי JSON.stringify של כל הנושא עם התמונות).
+  function maybeLarge(t) {
+    return !!t && ((t.body || '').length + (t.name || '').length) * 3 > LIMIT;
+  }
+
+  var DONE_KEY = 'imgfit-done';
+  function loadDone() { try { return JSON.parse(localStorage.getItem(DONE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function saveDone(d) { try { localStorage.setItem(DONE_KEY, JSON.stringify(d)); } catch (e) {} }
+  function alreadyDone(done, t) { return done[String(t.id)] === t.updatedAt; }
+
+  function idle() {
+    return new Promise(function (res) {
+      if (window.requestIdleCallback) requestIdleCallback(function () { res(); }, { timeout: 3000 });
+      else setTimeout(res, 50);
+    });
+  }
+
   async function run() {
     try {
       if (!window.Store) return;
       if (Store.ready) { try { await Store.ready(); } catch (e) {} }
       var topics = Store.get('topics') || [];
       if (!topics.length) return;
-      if (!topics.some(function (t) { return bytes(t) > LIMIT; })) return;
+      var done = loadDone();
+      // מועמדים: גדולים לפי הבדיקה הזולה, שלא טופלו כבר באותה גרסה. רק להם — מדידה מדויקת.
+      var cand = topics.filter(function (t) { return maybeLarge(t) && !alreadyDone(done, t); });
+      if (!cand.length) return;
+      await idle();
+      cand = cand.filter(function (t) { return bytes(t) > LIMIT; });
+      if (!cand.length) return;
       if (window.App && App.toast) App.toast('מתאים תמונות גדולות לסנכרון לענן…');
-      var next = topics.slice();
+      var fixedById = {}, origAt = {};
       var any = false;
-      for (var i = 0; i < next.length; i++) {
-        var fixed = await fitTopic(next[i]);
-        if (fixed) { next[i] = fixed; any = true; }
+      for (var i = 0; i < cand.length; i++) {
+        await idle();
+        var fixed = await fitTopic(cand[i]);
+        var result = fixed || cand[i];
+        done[String(result.id)] = result.updatedAt;   // לא לחזור על זה בטעינה הבאה (אלא אם הנושא נערך)
+        if (fixed) { fixedById[String(fixed.id)] = fixed; origAt[String(fixed.id)] = cand[i].updatedAt; any = true; }
       }
+      saveDone(done);
       if (any) {
-        Store.set('topics', next);
+        // ממזגים לתוך הרשימה העדכנית: נושא שנערך בזמן הדחיסה (updatedAt השתנה) — לא דורסים אותו
+        var latest = (Store.get('topics') || []).map(function (t) {
+          var f = fixedById[String(t.id)];
+          return (f && t.updatedAt === origAt[String(t.id)]) ? f : t;
+        });
+        Store.set('topics', latest);
         if (window.App && App.toast) App.toast('✓ התמונות הותאמו ויסונכרנו לענן');
       }
     } catch (e) { console.warn('imgfit failed', e); }

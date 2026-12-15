@@ -43,7 +43,7 @@
        • html2pdf.bundle (885KB) הוסר — שבור ולא בשימוש; ייצוא PDF טוען html2canvas+jsPDF בעצמו (components/html-to-pdf.js).
        • mammoth (628KB) נטען רק בשימוש הראשון דרך ממלא-מקום (למטה) — 3 הצרכנים קוראים ל-convertToHtml/extractRawText
          אחרי פעולת משתמש, והממלא-מקום טוען את הספרייה האמיתית ומעביר אליה. אין לגעת בצרכנים.
-       • pdfjs נשאר בטעינה מראש — כ-10 כלים ניגשים ל-pdfjsLib כבר בזמן הטעינה. -->
+       • pdfjs נטען רק עם הכלים שצריכים אותו (קבוצה 'pdfjs' ב-LAZY_GROUPS למטה, 15.12.2026). -->
   <script>
     (function () {
       var loading = null;
@@ -64,7 +64,6 @@
       };
     })();
   </script>
-  <script defer src="js/vendor/pdfjs.min.js"></script>
   <!-- Firebase SDK: מאורח מקומית (js/vendor/firebase) ולא מ-gstatic — רשתות
        ארגוניות חוסמות לעיתים CDN של גוגל, וכך ה-SDK מגיע מאותו origin כמו
        האתר עצמו ואינו ניתן לחסימה נפרדת. deferred — לא חוסם רינדור. -->
@@ -129,147 +128,191 @@
   <script src="js/firebase-config.js?v=18"></script>
   <script src="js/store.js?v=20"></script>
   <script src="js/app.js?v=39"></script>
+  <!-- טעינה לפי לחיצה (P-01, 15.12.2026): כל עמוד שאינו לוח הבקרה נטען רק בכניסה הראשונה אליו.
+       קובץ של עמוד עצל = שורה בקבוצה שלו כאן (לא תגית <script>). שינוי בקובץ = הקפצת ?v= כאן. מנגנון: js/lazy.js.
+       deps = קבוצות שנטענות לפני. LAZY_ROUTES = איזה עמוד (#/id) צריך איזו קבוצה. -->
+  <script>
+    window.LAZY_GROUPS = {
+      "pdfjs": { files: [
+        "js/vendor/pdfjs.min.js"
+      ] },
+      "htmlpdf": { files: [
+        "js/components/html-to-pdf.js?v=3"
+      ] },
+      "ptr": { files: [
+        "js/views/tools/pdf-translator/translate.js?v=26"
+      ] },
+      "editable": { files: [
+        "js/components/editable/utils.js?v=22",
+        "js/components/editable/image.js?v=27",
+        "js/components/editable/index.js?v=18"
+      ] },
+      "notebook": { files: [
+        "js/features/cloud-files/index.js?v=7",
+        "js/views/notebook/media.js?v=63",
+        "js/views/notebook/index.js?v=50",
+        "js/views/notebook/export.js?v=64",
+        "js/views/notebook/editor.js?v=58",
+        "js/features/voice/dictation.js?v=1",
+        "js/features/backlinks/index.js?v=2"
+      ], deps: ["editable", "htmlpdf"] },
+      "calendar": { files: [
+        "js/views/daily.js?v=16",
+        "js/views/weekly.js?v=17",
+        "js/views/monthly.js?v=17",
+        "js/views/calendar.js?v=18"
+      ], deps: ["editable"] },
+      "notes": { files: [
+        "js/views/notes.js?v=17"
+      ], deps: ["editable"] },
+      "life": { files: [
+        "js/views/todos.js?v=16",
+        "js/views/habits.js?v=16",
+        "js/views/mood.js?v=16",
+        "js/views/water.js?v=16",
+        "js/views/budget.js?v=16",
+        "js/views/goals.js?v=16",
+        "js/views/eisenhower/index.js?v=2"
+      ], deps: ["editable"] },
+      "weekly-review": { files: [
+        "js/views/weekly-review/index.js?v=5"
+      ], deps: ["editable"] },
+      "knowledge": { files: [
+        "js/views/prompts/index.js?v=5",
+        "js/views/torot/index.js?v=2",
+        "js/views/highlights/index.js?v=2",
+        "js/views/readinglist/index.js?v=1"
+      ] },
+      "nbviews": { files: [
+        "js/views/flashcards/index.js?v=1",
+        "js/views/sketch/index.js?v=1",
+        "js/views/graph/index.js?v=1"
+      ], deps: ["notebook"] },
+      "voice": { files: [
+        "js/features/voice/backup.js?v=2",
+        "js/features/voice/memos.js?v=15",
+        "js/features/voice/transcribe.js?v=13"
+      ], deps: ["ptr"] },
+      "insights": { files: [
+        "js/views/insights/charts.js?v=1",
+        "js/views/insights/index.js?v=1"
+      ] },
+      "settings": { files: [
+        "js/views/settings/index.js?v=1"
+      ] },
+      "tools": { files: [
+        "js/views/tools/word-to-pdf/index.js?v=27",
+        "js/views/tools/pdf-to-word/index.js?v=36",
+        "js/views/tools/pdf-translator/index.js?v=27",
+        "js/views/tools/video-transcriber/utils.js?v=26",
+        "js/views/tools/video-transcriber/audio.js?v=28",
+        "js/views/tools/video-transcriber/save.js?v=26",
+        "js/views/tools/video-transcriber/ffmpeg.js?v=26",
+        "js/views/tools/video-transcriber/worker-api.js?v=30",
+        "js/views/tools/video-transcriber/mp3.js?v=28",
+        "js/views/tools/video-transcriber/ui-toast.js?v=26",
+        "js/views/tools/video-transcriber/index.js?v=28",
+        "js/views/tools/pdf-ops/shared.js?v=2",
+        "js/views/tools/pdf-ops/merge.js?v=1",
+        "js/views/tools/pdf-ops/split.js?v=1",
+        "js/views/tools/pdf-ops/delete.js?v=1",
+        "js/views/tools/pdf-ops/rotate.js?v=1",
+        "js/views/tools/pdf-ops/pdf-to-jpg.js?v=1",
+        "js/views/tools/pdf-ops/img-to-pdf.js?v=1",
+        "js/views/tools/pdf-ops/compress.js?v=1",
+        "js/views/tools/pdf-ops/flatten.js?v=1",
+        "js/views/tools/pdf-ops/unlock.js?v=1",
+        "js/views/tools/pdf-ops/ocr.js?v=1",
+        "js/views/tools/pdf-ops/watermark.js?v=1",
+        "js/views/tools/pdf-ops/reorder.js?v=1",
+        "js/views/tools/pdf-ops/fill-form.js?v=1",
+        "js/views/tools/docx-edit/index.js?v=1",
+        "js/views/tools/xlsx-maker/index.js?v=1",
+        "js/views/tools/doc-scan/index.js?v=2",
+        "js/views/tools/pdf-book-translator/engine.js?v=3",
+        "js/views/tools/pdf-book-translator/index.js?v=2",
+        "js/views/stickers.js?v=38"
+      ], deps: ["pdfjs", "htmlpdf", "ptr"] },
+      "filedash": { files: [
+        "js/views/tools/file-dashboard/extract.js?v=1",
+        "js/views/tools/file-dashboard/analyze.js?v=1",
+        "js/views/tools/file-dashboard/render.js?v=1",
+        "js/views/tools/file-dashboard/guide.js?v=1",
+        "js/views/tools/file-dashboard/export.js?v=1",
+        "js/views/tools/file-dashboard/index.js?v=1"
+      ], deps: ["pdfjs"] },
+      "docstudio": { files: [
+        "js/views/tools/doc-studio/templates.js?v=1",
+        "js/views/tools/doc-studio/guide.js?v=1",
+        "js/views/tools/doc-studio/export.js?v=1",
+        "js/views/tools/doc-studio/index.js?v=1"
+      ], deps: ["htmlpdf"] },
+      "jobnav": { files: [
+        "js/views/tools/job-nav/data.js?v=1",
+        "js/views/tools/job-nav/cv.js?v=1",
+        "js/views/tools/job-nav/index.js?v=1"
+      ], deps: ["htmlpdf"] },
+      "pmkit": { files: [
+        "js/views/tools/pm-toolkit/data.js?v=1",
+        "js/views/tools/pm-toolkit/index.js?v=1"
+      ] },
+      "searchstudio": { files: [
+        "js/views/tools/search-studio/data.js?v=1",
+        "js/views/tools/search-studio/index.js?v=1"
+      ] },
+      "tripmap": { files: [
+        "js/views/tripmap/config.js?v=3",
+        "js/views/tripmap/engine.js?v=4",
+        "js/views/tripmap/street.js?v=1",
+        "js/views/tripmap/controls.js?v=1",
+        "js/views/tripmap/planner-data.js?v=2",
+        "js/views/tripmap/planner-engine.js?v=4",
+        "js/views/tripmap/planner-ui.js?v=5",
+        "js/views/tripmap/routing.js?v=1",
+        "js/views/tripmap/trip-layer.js?v=4",
+        "js/views/tripmap/index.js?v=2"
+      ] },
+      "wyckoff": { files: [
+        "js/views/wyckoff/data.js?v=1",
+        "js/views/wyckoff/engine.js?v=6",
+        "js/views/wyckoff/chart.js?v=6"
+      ] }
+    };
+    window.LAZY_ROUTES = {"notebook": "notebook", "calendar": "calendar", "daily": "calendar", "weekly": "calendar", "monthly": "calendar", "notes": "notes", "todos": "life", "habits": "life", "mood": "life", "water": "life", "budget": "life", "goals": "life", "eisenhower": "life", "weekly-review": "weekly-review", "prompts": "knowledge", "torot": "knowledge", "highlights": "knowledge", "readinglist": "knowledge", "flashcards": "nbviews", "sketch": "nbviews", "graph": "nbviews", "voice": "voice", "insights": "insights", "settings": "settings", "stickers": "tools", "filedash": "filedash", "docstudio": "docstudio", "jobnav": "jobnav", "pmkit": "pmkit", "searchstudio": "searchstudio", "tripmap": "tripmap", "wyckoff": "wyckoff"};
+  </script>
+  <script src="js/lazy.js?v=1"></script>
   <script src="js/firebase-ui.js?v=5"></script>
   <script src="js/firebase-sync.js?v=35"></script>
   <script src="js/features/navmode/index.js?v=6"></script>
   <script src="js/components/sidebar.js?v=20"></script>
   <script src="js/components/data-transfer.js?v=3"></script>
-  <script src="js/components/html-to-pdf.js?v=3"></script>
-  <script src="js/components/editable/utils.js?v=22"></script>
-  <script src="js/components/editable/image.js?v=27"></script>
-  <script src="js/components/editable/index.js?v=18"></script>
-  <script src="js/features/imgfit/index.js?v=1"></script>
+  <script src="js/features/imgfit/index.js?v=2"></script>
   <script src="js/features/forcesync/index.js?v=2"></script>
   <script src="js/features/syncdiag/index.js?v=1"></script>
-  <script src="js/features/cloud-files/index.js?v=7"></script>
   <script src="js/views/dashboard/wyckoff/config.js?v=21"></script>
   <script src="js/views/dashboard/wyckoff/api.js?v=21"></script>
   <script src="js/views/dashboard/wyckoff/progress-modal.js?v=20"></script>
   <script src="js/views/dashboard/wyckoff/symbol-picker.js?v=22"></script>
   <script src="js/views/dashboard/wyckoff/card.js?v=22"></script>
   <script src="js/views/dashboard/index.js?v=22"></script>
-  <script src="js/views/notebook/media.js?v=63"></script>
-  <script src="js/views/notebook/index.js?v=50"></script>
-  <script src="js/views/notebook/export.js?v=64"></script>
-  <script src="js/views/notebook/editor.js?v=58"></script>
-  <script src="js/views/daily.js?v=16"></script>
-  <script src="js/views/weekly.js?v=17"></script>
-  <script src="js/views/monthly.js?v=17"></script>
-  <script src="js/views/calendar.js?v=18"></script>
-  <script src="js/views/notes.js?v=17"></script>
-  <script src="js/views/todos.js?v=16"></script>
-  <script src="js/views/habits.js?v=16"></script>
-  <script src="js/views/mood.js?v=16"></script>
-  <script src="js/views/water.js?v=16"></script>
-  <script src="js/views/budget.js?v=16"></script>
-  <script src="js/views/goals.js?v=16"></script>
-  <script src="js/views/prompts/index.js?v=5"></script>
-  <script src="js/views/torot/index.js?v=2"></script>
-  <script src="js/views/tools/word-to-pdf/index.js?v=27"></script>
-  <script src="js/views/tools/pdf-to-word/index.js?v=36"></script>
-  <script src="js/views/tools/pdf-translator/translate.js?v=26"></script>
-  <script src="js/views/tools/pdf-translator/index.js?v=27"></script>
-  <script src="js/views/tools/video-transcriber/utils.js?v=26"></script>
-  <script src="js/views/tools/video-transcriber/audio.js?v=28"></script>
-  <script src="js/views/tools/video-transcriber/save.js?v=26"></script>
-  <script src="js/views/tools/video-transcriber/ffmpeg.js?v=26"></script>
-  <script src="js/views/tools/video-transcriber/worker-api.js?v=30"></script>
-  <script src="js/views/tools/video-transcriber/mp3.js?v=28"></script>
-  <script src="js/views/tools/video-transcriber/ui-toast.js?v=26"></script>
-  <script src="js/views/tools/video-transcriber/index.js?v=28"></script>
-  <script src="js/views/tools/pdf-ops/shared.js?v=2"></script>
-  <script src="js/views/tools/pdf-ops/merge.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/split.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/delete.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/rotate.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/pdf-to-jpg.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/img-to-pdf.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/compress.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/flatten.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/unlock.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/ocr.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/watermark.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/reorder.js?v=1"></script>
-  <script src="js/views/tools/pdf-ops/fill-form.js?v=1"></script>
-  <script src="js/views/tools/docx-edit/index.js?v=1"></script>
-  <script src="js/views/tools/xlsx-maker/index.js?v=1"></script>
-  <!-- נווט שוק העבודה (אחריות עצמאית, P-51): data → cv → view -->
-  <script src="js/views/tools/job-nav/data.js?v=1"></script>
-  <script src="js/views/tools/job-nav/cv.js?v=1"></script>
-  <script src="js/views/tools/job-nav/index.js?v=1"></script>
-  <!-- ארגז PM (אחריות עצמאית, P-47): data → view -->
-  <script src="js/views/tools/pm-toolkit/data.js?v=1"></script>
-  <script src="js/views/tools/pm-toolkit/index.js?v=1"></script>
-  <!-- סטודיו חיפוש ארגוני (אחריות עצמאית, P-48): data → view -->
-  <script src="js/views/tools/search-studio/data.js?v=1"></script>
-  <script src="js/views/tools/search-studio/index.js?v=1"></script>
-  <!-- מעבדת דשבורדים (אחריות עצמאית, P-45): extract → analyze → render → guide → export → view -->
-  <script src="js/views/tools/file-dashboard/extract.js?v=1"></script>
-  <script src="js/views/tools/file-dashboard/analyze.js?v=1"></script>
-  <script src="js/views/tools/file-dashboard/render.js?v=1"></script>
-  <script src="js/views/tools/file-dashboard/guide.js?v=1"></script>
-  <script src="js/views/tools/file-dashboard/export.js?v=1"></script>
-  <script src="js/views/tools/file-dashboard/index.js?v=1"></script>
-  <!-- סטודיו מסמכים (אחריות עצמאית, P-46): data → guide → export → view -->
-  <script src="js/views/tools/doc-studio/templates.js?v=1"></script>
-  <script src="js/views/tools/doc-studio/guide.js?v=1"></script>
-  <script src="js/views/tools/doc-studio/export.js?v=1"></script>
-  <script src="js/views/tools/doc-studio/index.js?v=1"></script>
-  <script src="js/views/stickers.js?v=38"></script>
   <!-- העוזר החכם (אחריות עצמאית, 100% מקומי): ידע → מנוע → ממשק -->
   <script src="js/views/assistant/knowledge.js?v=21"></script>
   <script src="js/views/assistant/engine.js?v=5"></script>
   <script src="js/views/assistant/ui.js?v=4"></script>
-  <!-- ערכת נושא + מסך הגדרות (אחריויות עצמאיות) -->
+  <!-- ערכת נושא (מסך ההגדרות עצמו — עצל, קבוצה 'settings') -->
   <script src="js/features/theme/index.js?v=1"></script>
-  <script src="js/views/settings/index.js?v=1"></script>
   <!-- המרכז היומי: עמוד-מרכז עם לשוניות (אפשרות ב) -->
   <script src="js/views/hub/index.js?v=3"></script>
-  <!-- לוח תובנות (אחריות עצמאית; Chart.js נטען עצל מ-vendor) -->
-  <script src="js/views/insights/charts.js?v=1"></script>
-  <script src="js/views/insights/index.js?v=1"></script>
   <!-- חיפוש מהיר Ctrl+K (אחריות עצמאית) -->
   <script src="js/features/palette/index.js?v=1"></script>
-  <!-- קול: הכתבה לעורך + הערות קול (אחריות עצמאית, IndexedDB משלה) -->
-  <script src="js/features/voice/dictation.js?v=1"></script>
-  <script src="js/features/voice/backup.js?v=2"></script>
-  <script src="js/features/voice/memos.js?v=15"></script>
-  <script src="js/features/voice/transcribe.js?v=13"></script>
   <!-- גיבוי גרסאות אוטומטי (אחריות עצמאית, IndexedDB משלה; כרטיס בהגדרות) -->
   <script src="js/features/autobackup/index.js?v=1"></script>
-  <!-- עשר התוספות (כל אחת אחריות עצמאית; topic-open = עוזר ניווט משותף) -->
+  <!-- topic-open = עוזר ניווט משותף + כרטיסי לוח הבקרה (שאר התוספות — עצלות) -->
   <script src="js/components/topic-open.js?v=1"></script>
   <script src="js/features/onthisday/index.js?v=1"></script>
   <script src="js/features/emailsummary/index.js?v=8"></script>
   <script src="js/features/btccharts/index.js?v=1"></script>
-  <script src="js/features/backlinks/index.js?v=2"></script>
-  <script src="js/views/highlights/index.js?v=2"></script>
-  <script src="js/views/readinglist/index.js?v=1"></script>
-  <script src="js/views/eisenhower/index.js?v=2"></script>
-  <script src="js/views/flashcards/index.js?v=1"></script>
-  <script src="js/views/weekly-review/index.js?v=5"></script>
-  <script src="js/views/sketch/index.js?v=1"></script>
-  <script src="js/views/graph/index.js?v=1"></script>
-  <script src="js/views/tools/doc-scan/index.js?v=2"></script>
-  <!-- תרגום ספרי PDF לעברית כולל תרגום תמונות (overlay): engine → index -->
-  <script src="js/views/tools/pdf-book-translator/engine.js?v=3"></script>
-  <script src="js/views/tools/pdf-book-translator/index.js?v=2"></script>
-  <!-- מפת טיולים (CONTRACT.md): config → engine → street → controls → trip-layer → index.
-       maplibre עצמו נטען עצל ע"י engine.js — לא נטען כאן. -->
-  <script src="js/views/tripmap/config.js?v=3"></script>
-  <script src="js/views/tripmap/engine.js?v=4"></script>
-  <script src="js/views/tripmap/street.js?v=1"></script>
-  <script src="js/views/tripmap/controls.js?v=1"></script>
-  <script src="js/views/tripmap/planner-data.js?v=2"></script>
-  <script src="js/views/tripmap/planner-engine.js?v=4"></script>
-  <script src="js/views/tripmap/planner-ui.js?v=5"></script>
-  <script src="js/views/tripmap/routing.js?v=1"></script>
-  <script src="js/views/tripmap/trip-layer.js?v=4"></script>
-  <script src="js/views/tripmap/index.js?v=2"></script>
-  <!-- מנתח וויקוף (עצמאי, מנוע-חוקים, נתוני Binance): data → engine → chart → index -->
-  <script src="js/views/wyckoff/data.js?v=1"></script>
-  <script src="js/views/wyckoff/engine.js?v=6"></script>
-  <script src="js/views/wyckoff/chart.js?v=6"></script>
+  <!-- מנתח וויקוף: index נטען מראש (כרטיס בלוח הבקרה); data → engine → chart עצלים (קבוצה 'wyckoff') -->
   <script src="js/views/wyckoff/index.js?v=10"></script>
   <!-- Bootstrap: App starts immediately with local (IndexedDB / localStorage) data.
        Firebase setup runs in the background after all deferred scripts are ready.
@@ -278,6 +321,7 @@
   <script type="module">
     // type="module" is implicitly deferred, so all <script defer> above have
     // already executed by the time this runs — Firebase SDK is guaranteed loaded.
+    if (window.Lazy) Lazy.install();   // ממלאי-מקום לעמודים העצלים — לפני הרינדור הראשון
     App.start();
     if (window.FirebaseSync) {
       FirebaseSync.setup()
@@ -306,7 +350,7 @@
     // ?nosw=1 = ה-SW לא מיירט את הבקשה ⇒ תמיד מהרשת, בלי לשמור במטמון.
     (function () {
       var baseline = null, lastCheck = 0, shown = false;
-      function signature(html) { return (html.match(/(?:src|href)="[^"]+\?v=\d+"/g) || []).sort().join('|'); }
+      function signature(html) { return (html.match(/["'][^"'\s<>]+\?v=\d+["']/g) || []).sort().join('|'); }   // כולל קבצי LAZY_GROUPS
       function fetchSig() {
         return fetch('index.html?nosw=1&t=' + Date.now(), { cache: 'no-store' })
           .then(function (r) { return r.ok ? r.text() : null; })
