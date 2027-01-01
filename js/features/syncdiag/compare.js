@@ -6,14 +6,14 @@
  * 1. get({source:'server'}) מחזיר את מסמכי השרת *אחרי* הלבשת כתיבות מקומיות שעוד לא נשלחו.
  *    לכן מסמך עם metadata.hasPendingWrites הוא "ממתין", גם אם התוכן נראה זהה, ומחיקה שממתינה
  *    לא נראית בכלל — אותה מגלה רק waitForPendingWrites.
- * 2. פתק מעל 900KB עולה בלי המדיה (_sizeSafeTopic ב-firebase-sync). זה בכוונה, ומושווה הטקסט.
+ * 2. פתק מעל 900KB עולה בלי המדיה (cloudForm ב-sync-merge.js). זה בכוונה, ומושווה הטקסט.
  *    אבל אם גם הטקסט נחתך ל-60,000 תווים — זו תקלה ('cut').
  * 3. שינוי שם או העברה לא תמיד מעדכנים updatedAt ⇒ לא תמיד יודעים מי חדש יותר.
  */
 (function () {
   'use strict';
   var GIF = 'R0lGODlhAQABAIAAAAAAAP';          // תחילת ה-GIF הריק ש-firebase-sync שם במקום תמונה
-  var CUT = 60000;                              // אורך החיתוך ב-_sizeSafeTopic
+  var CUT = 60000;                              // אורך החיתוך ב-cloudForm (sync-merge.js)
   var READ_MS = 60000, QUEUE_MS = 4000, SETTLE_MS = 2000;
   var IMG_RE = /src="data:image\/[^"]{20,}"/g, FILE_RE = /data-content="data:[^"]{20,}"/g;
 

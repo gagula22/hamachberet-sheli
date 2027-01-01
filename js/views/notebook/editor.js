@@ -14,6 +14,7 @@
       'data-placeholder': 'התחל לכתוב כאן… אפשר להדביק תמונות או להעלות אותן, ולשנות את גודלן בגרירת הפינה ↘'
     });
     editor.innerHTML = topic.body || '';
+    let shownBody = topic.body;   // מה שהעורך הזה הציג או שמר לאחרונה (ראה FirebaseSync.beforeEditorSave)
     restoreMoodBlocks(editor);
 
     const stage = App.el('div', { class: 'nb-stage' }, [editor]);
@@ -53,7 +54,10 @@
     }
 
     function saveImmediate() {
-      updateTopic(topic.id, { body: getCleanHTML(), updatedAt: Date.now() });
+      const html = getCleanHTML();
+      if (window.FirebaseSync) FirebaseSync.beforeEditorSave('topics', topic.id, shownBody, html);
+      shownBody = html;
+      updateTopic(topic.id, { body: html, updatedAt: Date.now() });
       refreshPageLabels();
       // תמונות-ענן P-12: כל שמירה בודקת אם הגוף חצה את סף-הסנכרון (הדבקה
       // כבדה, צילומי-מסך מרובים…) וממירה תמונות לענן מיד — לא רק בפתיחה
@@ -77,8 +81,8 @@
           // עשויה עדיין להיות בתור — לכן "נשמר בענן" בלי אימות היה אופטימי
           // ולא הבטחה. verifyCloud קורא מהשרת (source:'server') ומוודא שהחיבור
           // באמת עובר; אם הוא נכשל — נשמר מקומית ויעלה כשהרשת תאפשר.
-          if (FirebaseSync.verifyCloud) await FirebaseSync.verifyCloud(8000);
-          App.toast('☁️ נשמר ואומת בענן');
+          const res = await FirebaseSync.verifyCloud(8000, topic.id);
+          App.toast(res.status === 'ok' ? '☁️ נשמר ואומת בענן' : '✓ נשמר במכשיר, ועוד לא אומת בענן');
         } else {
           App.toast('✓ נשמר (יסונכרן כשתתחבר)');
         }
