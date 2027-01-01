@@ -21,6 +21,7 @@
     const ctx = getPageContext(topic.id);
 
     function refreshPageLabels() {
+      if (!editor.isConnected) return;   // עורך שכבר הוחלף: הגובה 0, ומספר העמודים היה נרשם כ-1
       stage.querySelectorAll('.nb-page-label').forEach(l => l.remove());
       const pageH = 1100;
       const count = Math.max(1, Math.ceil(editor.scrollHeight / pageH));
@@ -282,7 +283,7 @@
     editor._doUndo = doUndo;
     editor._doRedo = doRedo;
 
-    // Track current editor module-wide so pagehide can flush even mid-debounce.
+    // Current editor, module-wide.
     window.nbActive.editor = { saveImmediate, editor };
 
     requestAnimationFrame(refreshPageLabels);

@@ -4,24 +4,12 @@
   const SIDEBAR_MIN = 180;
   const SIDEBAR_MAX = 600;
   let activeId = null;
-  window.nbActive = { editor: null };  // shared active-editor handle (editor.js writes; flushActiveEditor reads)
+  window.nbActive = { editor: null };  // shared active-editor handle (editor.js writes)
   const expanded = new Set();
 
-  // Safety net: if the user closes the tab mid-debounce (within 500ms of
-  // last keystroke), the editor's debounced save never fires. Flush the
-  // current editor's content immediately so FirebaseSync's own pagehide
-  // listener finds it in `pending` and pushes it.
-  function flushActiveEditor() {
-    try {
-      if (window.nbActive.editor && window.nbActive.editor.saveImmediate) window.nbActive.editor.saveImmediate();
-      if (window.Store && Store.saveNow) Store.saveNow();
-      if (window.FirebaseSync && FirebaseSync.flush) FirebaseSync.flush();
-    } catch {}
-  }
-  window.addEventListener('pagehide', flushActiveEditor);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flushActiveEditor();
-  });
+  // שמירה ביציאה מהדף: js/store.js (leaving) מריץ את השמירות הממתינות של כל המסכים.
+  // ⚠️ לא לשמור כאן את העורך בלי תנאי: זה סימן כל פתק פתוח כ"נערך עכשיו" גם בלי הקלדה,
+  // וגרסה ישנה שלו הייתה דורסת עריכה חדשה ממכשיר אחר.
 
   // ── Scroll-position memory ────────────────────────────────────────────────
   // ⚠️ There are TWO possible scrollers (ARCHITECTURE §15):
@@ -592,11 +580,18 @@
   // Tree queries + rerender exposed for sibling modules (export.js, editor.js).
   window.nbTree = { getById: getById, getChildren: getChildren, updateTopic: updateTopic, getPageContext: getPageContext, getRootAncestor: getRootAncestor, getTopics: getTopics };
   function updateTopic(id, patch) {
-    const list = getTopics().map(t => t.id === id ? { ...t, ...patch } : t);
+    const list = getTopics().map(t => {
+      if (t.id !== id) return t;
+      const next = { ...t, ...patch };
+      // תמיד מאוחר מהגרסה הקודמת, גם אם היא נכתבה במחשב שהשעון שלו מקדים: אחרת המיזוג מהענן בוחר בה
+      if (patch.updatedAt) next.updatedAt = Math.max(patch.updatedAt, (t.updatedAt || 0) + 1);
+      return next;
+    });
     Store.set('topics', list);
   }
 
   function rerender() {
+    EditableUtils.flushPending();   // ההקלדה האחרונה נשמרת לפני שהעורך נבנה מחדש
     const view = document.getElementById('view');
     view.innerHTML = '';
     render(view);

@@ -14,6 +14,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -24,7 +25,10 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
 PROJECT = "demo-hamachberet"
-AUTH, STORE = "http://127.0.0.1:9099", "http://127.0.0.1:8085"
+# EMU_OFFSET (a small number: 1, 2, 3…) gives another run its own ports, so two runs can work at the same time
+_OFF = int(os.environ.get("EMU_OFFSET", "0"))
+AUTH_PORT, STORE_PORT = 9099 + _OFF, 8085 + _OFF
+AUTH, STORE = f"http://127.0.0.1:{AUTH_PORT}", f"http://127.0.0.1:{STORE_PORT}"
 DOCS = f"{STORE}/v1/projects/{PROJECT}/databases/(default)/documents"
 USER = {"sub": "test-user-1", "email": "test@example.com", "email_verified": True, "name": "משתמש בדיקה"}
 
@@ -34,7 +38,12 @@ CONFIG = "window.FIREBASE_CONFIG = " + json.dumps(
 CONNECT = f"""
 ;firebase.initializeApp(window.FIREBASE_CONFIG);
 firebase.auth().useEmulator('{AUTH}', {{ disableWarnings: true }});
-firebase.firestore().useEmulator('127.0.0.1', 8085);
+firebase.firestore().useEmulator('127.0.0.1', {STORE_PORT});
+// a test may set window.__slowListen (ms) to imitate a slow first answer from the cloud
+if (window.__slowListen) [firebase.firestore.Query, firebase.firestore.DocumentReference].forEach(C => {{
+  const on = C.prototype.onSnapshot;
+  C.prototype.onSnapshot = function (next, err) {{ return on.call(this, s => setTimeout(() => next(s), window.__slowListen), err); }};
+}});
 """
 SIGN_IN = """async u => { if (!firebase.auth().currentUser)
   await firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify(u))) }"""
@@ -103,7 +112,8 @@ class Site:
         work = tempfile.mkdtemp()
         for f in ("firebase.json", "firestore.rules"):
             with open(os.path.join(HERE, "emulator", f), encoding="utf-8") as src, open(os.path.join(work, f), "w") as dst:
-                dst.write(src.read())
+                # every port moves together: a shared one makes the second emulator exit in the middle of a run
+                dst.write(re.sub(r'(ort": )(\d+)', lambda m: m[1] + str(int(m[2]) + _OFF), src.read()))
         self.proc = subprocess.Popen(cmd + ["emulators:start", "--project", PROJECT], cwd=work,
                                      stdout=self.log, stderr=subprocess.STDOUT, start_new_session=True)
         end = time.time() + 240
@@ -118,12 +128,13 @@ class Site:
 
     def __exit__(self, *a):
         self.srv.shutdown()
-        if self.proc and self.proc.poll() is None:
-            os.killpg(self.proc.pid, signal.SIGINT)
-            try:
-                self.proc.wait(20)
-            except subprocess.TimeoutExpired:
-                os.killpg(self.proc.pid, signal.SIGKILL)
+        if self.proc:
+            for sig in (signal.SIGINT, signal.SIGKILL):   # the second one also ends a Java process left behind
+                try:
+                    os.killpg(self.proc.pid, sig)
+                    self.proc.wait(20)
+                except (ProcessLookupError, subprocess.TimeoutExpired):
+                    pass
 
     def url(self, route="dashboard"):
         return f"{self.base}/index.html#/{route}"

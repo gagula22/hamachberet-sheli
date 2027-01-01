@@ -1,11 +1,19 @@
 (function () {
   // Generic editable helpers: debounce + image compression. No DOM-feature coupling.
+  const waiting = new Set();   // שמירות שעוד ממתינות להפסקה בהקלדה
   function debounce(fn, wait = 400) {
-    let t;
+    let t, last;
+    const run = () => { clearTimeout(t); waiting.delete(run); const a = last; last = null; fn(...a); };
     return (...args) => {
+      last = args;
       clearTimeout(t);
-      t = setTimeout(() => fn(...args), wait);
+      t = setTimeout(run, wait);
+      waiting.add(run);
     };
+  }
+  // מריץ עכשיו כל שמירה שממתינה. נקרא ביציאה מהדף (store.js) ולפני ציור מחדש של מסך (app.js, notebook, notes).
+  function flushPending() {
+    Array.from(waiting).forEach(run => { try { run(); } catch (e) { console.warn('pending save failed', e); } });
   }
 
   // דחיסת תמונה לשמירה — איכות קודמת לגודל (תוקן יסודית לפי משוב חוזר).
@@ -63,5 +71,5 @@
       img.src = dataUrl;
     });
   }
-  window.EditableUtils = { debounce: debounce, compressImage: compressImage };
+  window.EditableUtils = { debounce: debounce, flushPending: flushPending, compressImage: compressImage };
 })();

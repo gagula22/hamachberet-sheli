@@ -34,10 +34,153 @@
 
   function idbSet(key, value) {
     return openIDB().then(db => new Promise((res, rej) => {
-      const req = db.transaction(IDB_OBJ, 'readwrite').objectStore(IDB_OBJ).put(value, key);
-      req.onsuccess = () => res();
-      req.onerror   = () => rej(req.error);
+      const tx = db.transaction(IDB_OBJ, 'readwrite');
+      tx.objectStore(IDB_OBJ).put(value, key);
+      // רק oncomplete = באמת על הדיסק. onsuccess של הבקשה מגיע לפני ה-commit, ורענון ביניהם מבטל את השמירה.
+      tx.oncomplete = () => res();
+      tx.onerror = tx.onabort = () => rej(tx.error);
+      if (tx.commit) tx.commit();
     }));
+  }
+
+  // ── יומן חירום (localStorage) ────────────────────────────────────────────
+  // IndexedDB אסינכרוני: שמירה שהתחילה כשהדף נסגר מתבטלת. localStorage סינכרוני, ולכן ביציאה מהדף
+  // נכתב אליו רק מה שעוד לא הגיע ל-IDB. בטעינה הבאה הוא ממוזג לנתונים ונמחק אחרי שמירה מלאה.
+  // תמונות שכבר ב-IDB לא מועתקות (מגבלת 5MB): במקומן נכתב סימון, והן נלקחות מהפתק השמור.
+  const JOURNAL = 'notebook.journal.';
+  const journalKey = JOURNAL + Math.random().toString(36).slice(2, 10);   // לכל לשונית יומן משלה
+  const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  const DATA_URI = /data:[^"'\s<>]{300,}/g;
+  const MEDIA_MARK = /nb-saved-media:(\d+:[a-z0-9]+)/g;
+
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const isList = v => Array.isArray(v) && v.every(x => isObj(x) && x.id != null);
+  // העתק עמוק שחולק את המחרוזות עצמן (תמונות לא מוכפלות בזיכרון)
+  function snap(v) {
+    if (Array.isArray(v)) return v.map(snap);
+    if (!isObj(v)) return v;
+    const o = {};
+    for (const k in v) o[k] = snap(v[k]);
+    return o;
+  }
+  function same(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    const ka = Object.keys(a);
+    return ka.length === Object.keys(b).length && ka.every(k => k in b && same(a[k], b[k]));
+  }
+  function mediaId(uri) {   // אורך + דגימה: מספיק כדי לזהות תמונה, בלי לעבור על כל המגה-בייטים
+    let h = 5381;
+    const step = Math.max(1, Math.floor(uri.length / 4000));
+    for (let i = 0; i < uri.length; i += step) h = ((h * 33) ^ uri.charCodeAt(i)) >>> 0;
+    return uri.length + ':' + h.toString(36);
+  }
+  function mapStrings(v, fn) {
+    if (typeof v === 'string') return fn(v);
+    if (Array.isArray(v)) return v.map(x => mapStrings(x, fn));
+    if (!isObj(v)) return v;
+    const o = {};
+    for (const k in v) o[k] = mapStrings(v[k], fn);
+    return o;
+  }
+  function mediaOf(v) {
+    const map = new Map();
+    mapStrings(v, s => { (s.match(DATA_URI) || []).forEach(u => map.set(mediaId(u), u)); return s; });
+    return map;
+  }
+  function pack(v, savedV, dropNewMedia) {
+    const known = mediaOf(savedV);
+    return mapStrings(v, s => s.replace(DATA_URI, u => {
+      const id = mediaId(u);
+      return known.has(id) || dropNewMedia ? 'nb-saved-media:' + id : u;
+    }));
+  }
+  function unpack(v, savedV) {
+    let known = null;
+    return mapStrings(v, s => s.replace(MEDIA_MARK, (m, id) => {
+      known = known || mediaOf(savedV);
+      return known.get(id) || BLANK_IMG;
+    }));
+  }
+
+  // מה השתנה בין הגרסה השמורה (was) לנוכחית (now), עבור מפתח אחד
+  function diffKey(now, was, dropNewMedia) {
+    if (isList(now) && isList(was || [])) {
+      const old = new Map((was || []).map(x => [String(x.id), x]));
+      const set = now.filter(x => !same(x, old.get(String(x.id)))).map(x => pack(x, old.get(String(x.id)), dropNewMedia));
+      const ids = new Set(now.map(x => String(x.id)));
+      const del = [...old.keys()].filter(id => !ids.has(id));
+      return set.length || del.length ? { list: 1, set, del } : null;
+    }
+    if (isObj(now) && isObj(was || {})) {
+      const old = was || {}, set = {};
+      Object.keys(now).forEach(k => { if (!same(now[k], old[k])) set[k] = pack(now[k], old[k], dropNewMedia); });
+      const del = Object.keys(old).filter(k => !(k in now));
+      return Object.keys(set).length || del.length ? { set, del } : null;
+    }
+    return same(now, was) ? null : { value: pack(now, was, dropNewMedia) };
+  }
+  function applyDiff(cur, d) {
+    if ('value' in d) return unpack(d.value, cur);
+    if (d.list) {
+      const set = new Map(d.set.map(x => [String(x.id), x])), del = new Set(d.del);
+      const out = (Array.isArray(cur) ? cur : []).filter(x => !del.has(String(x.id))).map(x => {
+        const id = String(x.id), n = set.get(id);
+        set.delete(id);
+        // לשונית אחרת כבר שמרה גרסה חדשה יותר: היא נשארת
+        return !n || (x.updatedAt || 0) > (n.updatedAt || 0) ? x : unpack(n, x);
+      });
+      set.forEach(n => out.push(unpack(n, null)));
+      return out;
+    }
+    const out = Object.assign({}, cur);
+    Object.keys(d.set).forEach(k => { out[k] = unpack(d.set[k], out[k]); });
+    d.del.forEach(k => { delete out[k]; });
+    return out;
+  }
+  // ─────────────────────────────────────────────────────────────────────────
+
+  let loaded = false;             // האם הנתונים השמורים כבר נקראו מ-IDB
+  const saved = snap(DEFAULTS);   // מה שבוודאות על הדיסק, לפי מפתח
+  const dirty = new Map();        // מפתח → מספר השינוי האחרון שעוד לא אושר על הדיסק
+  let changeNo = 0;
+  let journalNo = 0;              // עד איזה שינוי מכסה היומן של הלשונית הזאת
+  function touch(key) { dirty.set(key, ++changeNo); }
+
+  function diffAll(dropNewMedia) {
+    const out = {};
+    dirty.forEach((n, k) => {
+      const d = diffKey(state[k], saved[k], dropNewMedia);
+      if (d) out[k] = d;
+    });
+    return out;
+  }
+  function writeJournal() {
+    if (!loaded || !dirty.size) return;
+    for (const dropNewMedia of [false, true]) {   // אין מקום? שומרים לפחות את המילים
+      try {
+        const keys = diffAll(dropNewMedia);
+        if (Object.keys(keys).length) localStorage.setItem(journalKey, JSON.stringify({ at: Date.now(), keys }));
+        journalNo = changeNo;
+        return;
+      } catch (e) { console.warn('journal write failed', e); }
+    }
+  }
+  let replayed = [];              // יומנים שמוזגו, ויימחקו רק אחרי שהתוצאה על הדיסק
+  function replayJournals() {
+    const found = [];
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith(JOURNAL)).forEach(k => {
+        try { found.push([k, JSON.parse(localStorage.getItem(k))]); } catch {}
+      });
+    } catch {}
+    found.sort((a, b) => a[1].at - b[1].at).forEach(([name, j]) => {
+      Object.keys(j.keys).forEach(k => {
+        try { state[k] = applyDiff(state[k], j.keys[k]); touch(k); } catch (e) { console.warn('journal replay failed', k, e); }
+      });
+      replayed.push(name);
+    });
+    return found.length > 0;
   }
   // ─────────────────────────────────────────────────────────────────────────
 
@@ -47,8 +190,24 @@
   // After first paint, load from IndexedDB which may have larger / newer data.
   // Exposed via Store.ready() so FirebaseSync can wait for local data before
   // merging with cloud (avoids overwriting unsynced local edits).
-  const idbLoadPromise = idbGet(KEY).then(saved => {
-    if (!saved) {
+  const idbLoadPromise = idbGet(KEY).then(stored => {
+    // שינוי שנעשה לפני שהנתונים השמורים נקראו (מחשב איטי): נשמר בצד ומוחזר מעליהם
+    const early = diffAll(false);
+    Object.values(early).forEach(d => { if (d.del) d.del = []; });
+    afterLoad(stored);
+    Object.keys(early).forEach(k => { state[k] = applyDiff(state[k], early[k]); touch(k); });
+    finishLoad(Object.keys(early).length > 0);
+  }).catch(() => { finishLoad(false); /* IDB unavailable — localStorage already loaded */ });
+
+  function finishLoad(changed) {
+    if (loaded) return;
+    const restored = replayJournals();
+    loaded = true;
+    if (restored || changed || saveAfterLoad) { saveNow(); emit(); }
+  }
+
+  function afterLoad(stored) {
+    if (!stored) {
       try {
         const raw = localStorage.getItem(KEY);
         if (raw) {
@@ -62,10 +221,11 @@
       } catch {}
       return;
     }
-    state = Object.assign(structuredClone(DEFAULTS), saved);
+    state = Object.assign(structuredClone(DEFAULTS), stored);
+    Object.keys(state).forEach(k => { saved[k] = snap(state[k]); });
     try { localStorage.removeItem(KEY); } catch {}
     emit();
-  }).catch(() => { /* IDB unavailable — localStorage already loaded */ });
+  }
 
   function loadSync() {
     try {
@@ -78,11 +238,24 @@
   }
 
   let saveTimer;
+  let saveAfterLoad = false;
   function saveNow() {
+    // לפני שהנתונים נקראו, state הוא ברירת המחדל: שמירה עכשיו הייתה מוחקת את כל המחברת במכשיר
+    if (!loaded) { saveAfterLoad = true; return; }
+    const upTo = changeNo, done = replayed;
+    const parts = [...dirty.keys()].map(k => [k, snap(state[k])]);
+    const onDisk = () => {
+      parts.forEach(([k, v]) => { saved[k] = v; if (dirty.get(k) <= upTo) dirty.delete(k); });
+      replayed = replayed.filter(n => !done.includes(n));
+      try {
+        done.forEach(n => localStorage.removeItem(n));
+        if (upTo >= journalNo) localStorage.removeItem(journalKey);
+      } catch {}
+    };
     // Primary: IndexedDB — no quota issues
-    idbSet(KEY, state).catch(() => {
+    idbSet(KEY, state).then(onDisk, () => {
       // Fallback: localStorage
-      try { localStorage.setItem(KEY, JSON.stringify(state)); }
+      try { localStorage.setItem(KEY, JSON.stringify(state)); onDisk(); }
       catch (e) {
         if (window.App) App.toast('שגיאת שמירה — בדוק שיש מקום פנוי בדיסק');
         console.warn('Storage error:', e);
@@ -104,11 +277,13 @@
 
     _local(key, value) {
       state[key] = value;
+      touch(key);
       scheduleSave();
     },
 
     _fromCloud(key, value) {
       state[key] = value;
+      touch(key);
       scheduleSave();
       emit();
       // עדכון מהענן (בזמן-אמת ממכשיר אחר) — לבקש מ-App לצייר מחדש את המסך
@@ -118,6 +293,7 @@
 
     set(key, value) {
       state[key] = value;
+      touch(key);
       scheduleSave();
       emit();
       if (window.FirebaseSync && FirebaseSync.enabled) FirebaseSync.push(key, value);
@@ -129,6 +305,7 @@
     ready() { return idbLoadPromise; },
     update(key, fn) {
       state[key] = fn(state[key]);
+      touch(key);
       scheduleSave();
       emit();
       if (window.FirebaseSync && FirebaseSync.enabled) FirebaseSync.push(key, state[key]);
@@ -149,6 +326,7 @@
 
     reset() {
       state = structuredClone(DEFAULTS);
+      Object.keys(state).forEach(touch);
       saveNow();
       emit();
     },
@@ -171,6 +349,7 @@
           try {
             const parsed = JSON.parse(reader.result);
             state = Object.assign(structuredClone(DEFAULTS), parsed);
+            Object.keys(state).forEach(touch);
             saveNow();
             emit();
             if (window.FirebaseSync && FirebaseSync.enabled) {
@@ -186,6 +365,17 @@
       });
     }
   };
+
+  // יציאה מהדף (רענון, סגירה, מעבר ללשונית אחרת). נרשם ראשון, לפני המחברת והסנכרון:
+  // 1) שמירות שממתינות להפסקה בהקלדה רצות עכשיו  2) יומן חירום סינכרוני  3) שמירה רגילה.
+  function leaving() {
+    if (window.EditableUtils && EditableUtils.flushPending) EditableUtils.flushPending();
+    if (!dirty.size) return;
+    writeJournal();
+    Store.saveNow();
+  }
+  window.addEventListener('pagehide', leaving);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') leaving(); });
 
   window.Store = Store;
 })();
