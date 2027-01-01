@@ -34,7 +34,15 @@
   const byId = list => new Map((list || []).filter(i => i && i.id != null).map(i => [String(i.id), i]));
   const stamp = i => i.updatedAt || i.createdAt || 0;
   // האם מיותר (או מזיק) לכתוב את הפריט: הענן כבר מחזיק אותו, או גרסה חדשה ממנו
-  const cloudIsAhead = (c, item) => !!c && (stamp(c) > stamp(item) || JSON.stringify(c) === JSON.stringify(item));
+  const cloudIsAhead = (c, item) => !!c && (stamp(c) > stamp(item) || sameItem(c, item));
+  // השוואה לפי תוכן בלי JSON.stringify: פתק עם תמונות הוא מאות KB, וההשוואה רצה על כל הפתקים בכל שליחה ובכל עדכון
+  function sameItem(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    for (const k in a) if (!sameItem(a[k], b[k])) return false;
+    for (const k in b) if (a[k] === undefined && b[k] !== undefined) return false;
+    return true;
+  }
 
   // ── Initialisation ────────────────────────────────────────────────────────
 
@@ -219,10 +227,10 @@
 
     if (prev !== undefined) {
       // Diff against last pushed state
-      const prevMap = new Map(prev.map(i => [String(i.id), JSON.stringify(i)]));
+      const prevMap = byId(prev);
       const seen = byId(lastSeen[key]);
       for (const [id, item] of newMap) {
-        if (prevMap.get(id) !== JSON.stringify(item) && !cloudIsAhead(seen.get(id), item)) { batch.set(col.doc(id), item); writes++; }
+        if (!sameItem(prevMap.get(id), item) && !cloudIsAhead(seen.get(id), item)) { batch.set(col.doc(id), item); writes++; }
       }
       for (const id of prevMap.keys()) {
         if (!newMap.has(id)) { batch.delete(col.doc(id)); writes++; }
@@ -250,10 +258,10 @@
     const toSet = [];      // [id, topic]
     const toDelete = [];   // id
     if (prev !== undefined) {
-      const prevMap = new Map(prev.map(t => [String(t.id), JSON.stringify(t)]));
+      const prevMap = byId(prev);
       const seen = byId(lastSeen['topics']);
       for (const [id, topic] of newMap) {
-        if (prevMap.get(id) !== JSON.stringify(topic) && !cloudIsAhead(seen.get(id), topic)) toSet.push([id, topic]);
+        if (!sameItem(prevMap.get(id), topic) && !cloudIsAhead(seen.get(id), topic)) toSet.push([id, topic]);
       }
       for (const id of prevMap.keys()) { if (!newMap.has(id)) toDelete.push(id); }
     } else {
@@ -451,7 +459,7 @@
   function mergeLive(key, cloud) {
     const local = Store.get(key) || [], mine = byId(local), base = byId(lastSeen[key] || lastPushed[key]);
     const waiting = unsent(key);
-    const changedHere = (l, id) => differs(l, base.get(id));
+    const changedHere = (l, id) => !sameItem(l, base.get(id));
     let resend = false;
     const out = [];
     cloud.forEach(c => {
