@@ -29,6 +29,12 @@
   // lastPushed: the exact value last successfully written to Firestore per key.
   // Used to diff before every write so unchanged data is never re-sent.
   const lastPushed = {};
+  // lastSeen: הרשימה האחרונה שהגיעה מהענן לכל אוסף — כדי לדעת מה השתנה כאן ומה השתנה שם.
+  const lastSeen = {};
+  const byId = list => new Map((list || []).filter(i => i && i.id != null).map(i => [String(i.id), i]));
+  const stamp = i => i.updatedAt || i.createdAt || 0;
+  // האם מיותר (או מזיק) לכתוב את הפריט: הענן כבר מחזיק אותו, או גרסה חדשה ממנו
+  const cloudIsAhead = (c, item) => !!c && (stamp(c) > stamp(item) || JSON.stringify(c) === JSON.stringify(item));
 
   // ── Initialisation ────────────────────────────────────────────────────────
 
@@ -214,15 +220,19 @@
     if (prev !== undefined) {
       // Diff against last pushed state
       const prevMap = new Map(prev.map(i => [String(i.id), JSON.stringify(i)]));
+      const seen = byId(lastSeen[key]);
       for (const [id, item] of newMap) {
-        if (prevMap.get(id) !== JSON.stringify(item)) { batch.set(col.doc(id), item); writes++; }
+        if (prevMap.get(id) !== JSON.stringify(item) && !cloudIsAhead(seen.get(id), item)) { batch.set(col.doc(id), item); writes++; }
       }
       for (const id of prevMap.keys()) {
         if (!newMap.has(id)) { batch.delete(col.doc(id)); writes++; }
       }
     } else {
-      // First push ever — write everything
-      for (const [id, item] of newMap) { batch.set(col.doc(id), item); writes++; }
+      // הדחיפה יצאה לפני שהגיעה תשובה ראשונה מהענן: משווים קודם, ולא כותבים גרסה ישנה על חדשה
+      const cloud = new Map(); (await col.get()).forEach(d => cloud.set(d.id, d.data()));
+      for (const [id, item] of newMap) {
+        if (!cloudIsAhead(cloud.get(id), item)) { batch.set(col.doc(id), item); writes++; }
+      }
     }
 
     if (writes > 0) await batch.commit();
@@ -241,16 +251,16 @@
     const toDelete = [];   // id
     if (prev !== undefined) {
       const prevMap = new Map(prev.map(t => [String(t.id), JSON.stringify(t)]));
+      const seen = byId(lastSeen['topics']);
       for (const [id, topic] of newMap) {
-        if (prevMap.get(id) !== JSON.stringify(topic)) toSet.push([id, topic]);
+        if (prevMap.get(id) !== JSON.stringify(topic) && !cloudIsAhead(seen.get(id), topic)) toSet.push([id, topic]);
       }
       for (const id of prevMap.keys()) { if (!newMap.has(id)) toDelete.push(id); }
     } else {
-      // First push - fetch cloud to detect deletes
-      const snap = await col.get();
-      const cloudIds = new Set(); snap.forEach(d => cloudIds.add(d.id));
-      for (const [id, topic] of newMap) toSet.push([id, topic]);
-      for (const id of cloudIds) { if (!newMap.has(id)) toDelete.push(id); }
+      // הדחיפה יצאה לפני שהגיעה תשובה ראשונה מהענן (הקלדה מיד אחרי רענון). המכשיר עוד לא יודע
+      // מה נוסף או נערך במכשירים אחרים ⇒ אסור למחוק מהענן, ואסור לכתוב גרסה ישנה על חדשה.
+      const cloud = new Map(); (await col.get()).forEach(d => cloud.set(d.id, d.data()));
+      for (const [id, topic] of newMap) { if (!cloudIsAhead(cloud.get(id), topic)) toSet.push([id, topic]); }
     }
 
     // Commit each topic INDIVIDUALLY. The old code used ONE atomic db.batch():
@@ -280,8 +290,9 @@
     try {
       if (lastPushed[key] !== undefined && JSON.stringify(value) === JSON.stringify(lastPushed[key])) return 0;
     } catch {}
+    const sent = JSON.parse(JSON.stringify(value)); // העתק: מסכים משנים את האובייקט עצמו, והשינוי הבא היה נראה כ"כבר נשלח"
     await db.doc(`users/${userId}/data/main`).set({ [key]: value }, { merge: true });
-    lastPushed[key] = value;
+    lastPushed[key] = sent;
     return 1;
   }
 
@@ -290,24 +301,33 @@
   const pending = {};
   const timers  = {};
   let inflight  = 0;
+  const writing = {};      // כמה דחיפות של המפתח עוד לא הסתיימו (בלי רשת הן נשארות פתוחות)
+  const lastAttempt = {};
 
-  function schedulePush(key, value) {
+  function schedulePush(key, value, delay) {
     pending[key] = value;
     clearTimeout(timers[key]);
-    timers[key] = setTimeout(() => doPush(key), 700);
+    timers[key] = setTimeout(() => doPush(key), delay || 700);
   }
+  // יש במכשיר שינוי שעוד לא הגיע לענן ⇒ עדכון מהענן לא יכול לדרוס אותו
+  function unsent(key) { return pending[key] !== undefined || writing[key] > 0; }
 
   async function doPush(key) {
     const value = pending[key];
     if (value === undefined || !db || !userId) return;
     delete pending[key];
     inflight++;
+    lastAttempt[key] = Date.now();
     window.FirebaseUI.setStatus('saving');
     try {
       let writePromise;
       if      (key === 'topics')            writePromise = syncTopics(value);
       else if (SUBCOL_KEYS.includes(key))   writePromise = syncSubcol(key, value);
       else                                  writePromise = syncMainDocKey(key, value);
+
+      writing[key] = (writing[key] || 0) + 1;
+      const settled = () => { writing[key]--; };
+      writePromise.then(settled, settled);
 
       // Timeout: 30s for topics (may contain images), 10s for everything else
       const timeoutMs = key === 'topics' ? 30000 : 10000;
@@ -426,6 +446,31 @@
     try { return JSON.stringify(a) !== JSON.stringify(b); } catch { return true; }
   }
 
+  // עדכון חי של אוסף. קודם הרשימה מהענן פשוט החליפה את המקומית, ולכן מילים שהוקלדו ועוד לא נשלחו
+  // נעלמו כשהגיע עדכון ישן. עכשיו, לכל פריט: החדש יותר נשאר, ומה שנוסף / נמחק כאן ועוד לא נשלח נשמר.
+  function mergeLive(key, cloud) {
+    const local = Store.get(key) || [], mine = byId(local), base = byId(lastSeen[key] || lastPushed[key]);
+    const waiting = unsent(key);
+    const changedHere = (l, id) => differs(l, base.get(id));
+    let resend = false;
+    const out = [];
+    cloud.forEach(c => {
+      const id = String(c && c.id), l = mine.get(id);
+      if (!l) { if (!(waiting && base.has(id))) out.push(c); return; }
+      if (stamp(l) > stamp(c)) { out.push(l); resend = true; return; }
+      out.push(waiting && stamp(l) === stamp(c) && changedHere(l, id) ? l : c);
+    });
+    if (waiting) {
+      const inCloud = byId(cloud);
+      mine.forEach((l, id) => { if (!inCloud.has(id) && changedHere(l, id)) out.push(l); });
+    }
+    lastSeen[key] = cloud;
+    const merged = key === 'topics' ? preserveLocalImages(local, out) : out;
+    // לא יותר מניסיון חוזר אחד ב-30 שנ', כדי שכתיבה שהשרת דוחה לא תיכנס ללולאה
+    if (resend && !waiting) schedulePush(key, merged, Math.max(700, 30000 - (Date.now() - (lastAttempt[key] || 0))));
+    return merged;
+  }
+
   // ── Initial cloud load & real-time listeners ──────────────────────────────
 
   function listenToCloud() {
@@ -448,7 +493,7 @@
                 const merged = mergeByKey(k, Store.get(k), cloud[k]);
                 Store._local(k, merged);
                 if (differs(merged, cloud[k])) schedulePush(k, merged);
-                else lastPushed[k] = cloud[k];
+                else lastPushed[k] = JSON.parse(JSON.stringify(cloud[k]));
               } catch (e) { console.warn('main-doc merge failed for', k, e); }
             });
             // Legacy: if main doc still has SUBCOL arrays, merge them into
@@ -469,7 +514,9 @@
         } else if (snap.exists) {
           // Real-time update from another device
           const data = snap.data();
-          MAIN_DOC_KEYS.forEach(k => { if (data[k] !== undefined) Store._fromCloud(k, data[k]); });
+          MAIN_DOC_KEYS.forEach(k => {
+            if (data[k] !== undefined) Store._fromCloud(k, unsent(k) ? mergeByKey(k, Store.get(k), data[k]) : data[k]);
+          });
         }
       }, () => { if (mainFirst) { mainFirst = false; checkDone(); } });
 
@@ -480,6 +527,7 @@
         snap.forEach(d => cloud.push(d.data()));
         if (topicsFirst) {
           topicsFirst = false;
+          lastSeen['topics'] = cloud;
           const local = Store.get('topics') || [];
           if (cloud.length === 0 && local.length > 0) {
             // First upload
@@ -497,8 +545,8 @@
           }
           checkDone();
         } else {
-          // Keep local full-image topics from being clobbered by stripped cloud copies.
-          Store._fromCloud('topics', preserveLocalImages(Store.get('topics') || [], cloud));
+          // כולל preserveLocalImages: עותק-ענן בלי תמונות לא דורס פתק מקומי מלא
+          Store._fromCloud('topics', mergeLive('topics', cloud));
         }
       }, () => { if (topicsFirst) { topicsFirst = false; checkDone(); } });
 
@@ -534,6 +582,7 @@
           snap.forEach(d => cloud.push(d.data()));
           if (first) {
             first = false;
+            lastSeen[key] = cloud;
             const local = Store.get(key) || []; // may already contain migrated main-doc data
             if (cloud.length === 0 && local.length > 0) {
               // Migrate: push local (which may include legacy main-doc data) to subcollection
@@ -559,7 +608,7 @@
             }
             checkDone();
           } else {
-            Store._fromCloud(key, cloud);
+            Store._fromCloud(key, mergeLive(key, cloud));
           }
         }, () => { if (first) { first = false; checkDone(); } });
       });
