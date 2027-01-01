@@ -26,6 +26,13 @@
 5. ⚠️ TopicOpen (components/topic-open.js) מחכה ל-_nbWikiClick עד 3 שנ' — במחשב איטי מאוד עם טעינה ראשונה ייתכן שזה לא יספיק; לשקול `Lazy.load('notebook')` שם.
 6. שלבים 3–4 (תמונות מחוץ לטקסט ל-Storage; שמירה רק של המפתח שהשתנה; 4→2 גופנים) + 3 אפשרויות העיצוב — ממתינים להחלטת המשתמש.
 
+## 1.1.2027 — תשתית: סקיל `verify` ומסמכי עקרונות, בענף `setup/verify-and-principles` (סוכן: Claude)
+**הבקשה (המשתמש):** לאמץ את שיטת העבודה של בוריס צ'רני, יוצר Claude Code: דרך ל-Claude לבדוק את עצמו, ומסמכי עקרונות במאגר.
+**מה נעשה:** `.claude/skills/verify/` (SKILL.md, `check.sh`, `smoke.py`) · `docs/PRODUCT.md`, `docs/DESIGN.md`, `docs/SECURITY.md` · `CLAUDE.md` מפנה אליהם · `.gitignore` מתיר את `.claude/skills/`.
+**אימות:** 33 מסכים ב-2 רוחבים, 0 בעיות. הבדיקה נוסתה על תקלות מכוונות (מסך שזורק שגיאה, `?v=` שלא הוקפץ, `store-schema.js` בלי `firebase-sync.js`) ונכשלה בכולן כמו שצריך. אפס שינוי ב-js, ב-css וב-index.html.
+**לא נבדק:** סנכרון ענן והתחברות, כי הבדיקה רצה בלי חשבון.
+**פתוח:** מיזוג ל-main אחרי אישור המשתמש. ענף `perf/lazy-loading` עדיין ממתין.
+
 ## 30.11.2026 — P-94 📊 כרטיס "גרפי ביטקוין" בלוח הבקרה (סוכן: Code) ✅
 **הבקשה (המשתמש):** "תוסיף לי קישור של האתר הזה בדשבורד" — האתר החדש https://gagula22.github.io/btc-charts/.
 **מה נעשה:** מיני-פרויקט חדש P-94 — `js/features/btccharts/index.js` (כרטיס ב-`DASHBOARD_WIDGETS`, order 20: אחרי וויקוף, לפני סיכום מיילים) עם כפתורים: פתח את האתר, אלטקוינים, MVRV, Rainbow, Power Law (נפתחים בלשונית חדשה). index.html: script חדש `btccharts/index.js?v=1`.
