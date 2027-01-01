@@ -659,17 +659,22 @@
       return flushAll();
     },
 
-    // אימות אמיתי מול הענן: קריאה שמחויבת להגיע מהשרת (source:'server' —
-    // עוקפת את המטמון המקומי). אם הרשת חונקת את התקשורת — זה ייכשל,
-    // בניגוד לכתיבות שנבלעות בתור ההתמדה המקומי ונראות כ"נשמרו".
-    async verifyCloud(timeoutMs) {
+    // מה עוד לא נשלח (קריאה בלבד, עבור SyncCheck): מפתחות שממתינים ל-push, והאם יש push באמצע.
+    pendingInfo() { return { keys: Object.keys(pending), busy: inflight > 0 }; },
+
+    // אימות אמיתי מול הענן, בשני שלבים:
+    // 1. קריאה קצרה שמחויבת להגיע מהשרת. נכשלה ⇒ זורק cloud-unreachable (הרשת חוסמת).
+    // 2. השוואת תוכן (SyncCheck, קריאה בלבד). מחזיר { status: 'ok'|'waiting'|'diff'|'failed' }.
+    // ⚠️ מותר להציג "אומת" רק כש-status === 'ok'. topicId ⇒ משווה רק את הפתק הזה.
+    async verifyCloud(timeoutMs, topicId) {
       if (!db || !userId) throw new Error('not-connected');
       const probe = db.doc(`users/${userId}/data/main`).get({ source: 'server' });
       await Promise.race([
         probe,
         new Promise((_, rej) => setTimeout(() => rej(new Error('cloud-unreachable')), timeoutMs || 12000))
       ]);
-      return true;
+      if (!window.SyncCheck) return { status: 'failed', code: 'no-compare' };
+      return window.SyncCheck.run({ topicId: topicId });
     }
   };
 })();
