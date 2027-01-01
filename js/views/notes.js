@@ -130,7 +130,8 @@
   }
 
   function updateNote(id, patch) {
-    const list = (Store.get('notes') || []).map(n => n.id === id ? { ...n, ...patch, updatedAt: Date.now() } : n);
+    // תמיד מאוחר מהגרסה הקודמת, גם אם היא נכתבה במחשב שהשעון שלו מקדים
+    const list = (Store.get('notes') || []).map(n => n.id === id ? { ...n, ...patch, updatedAt: Math.max(Date.now(), (n.updatedAt || 0) + 1) } : n);
     Store.set('notes', list);
   }
 

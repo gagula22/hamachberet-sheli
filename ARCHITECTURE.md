@@ -39,7 +39,7 @@
 │   │   ├── data-transfer.js         ⭐ בר גיבוי: ייצוא/ייבוא/הדבקת JSON → window.DataBackup
 │   │   ├── html-to-pdf.js           ⭐ מנוע משותף: HTML → קובץ PDF אמיתי (רינדור html2canvas + עימוד לפי בלוקים) → window.HtmlToPdf
 │   │   └── editable/                רכיב עריכה משותף (מחברת + הערות)
-│   │       ├── utils.js             debounce, compressImage            → window.EditableUtils
+│   │       ├── utils.js             debounce, flushPending, compressImage            → window.EditableUtils
 │   │       ├── image.js             ⭐ תמונות/צילומי-מסך: הדבקה, הוספה, figures, גרירה, snap
 │   │       │                                                            → window.EditableImage
 │   │       └── index.js             מרכיב את הממשק הציבורי              → window.Editable
@@ -276,6 +276,17 @@
 **מדיניות-איכות (`editable/utils.js compressImage`):** תמונה ≤~150KB ובתוך 2000px ⇒ מוחזרת **ביט-בביט**
 (אפס קידוד-מחדש; הוכח מול חתימות מתוך docx אמיתי). מעל ⇒ סולם webp ‏q0.9→0.72 עם ירידת-מימדים
 מדורגת עד 1280px (~2x רוחב-התצוגה 680px ⇒ חד). אל תחזירו קידוד-גורף — זה היה איבוד-דורי מיותר.
+
+## 5ג. שמירת הקלדה: מהמקלדת לדיסק ולענן (P-02, P-03, 2.1.2027)
+1. **הקלדה** ⇒ `Editable.debounce` (300–700ms) ⇒ `Store.set` ⇒ IndexedDB אחרי 250ms ⇒ ענן אחרי 700ms.
+2. **יציאה מהדף** (`pagehide`, או לשונית שהוסתרה): `leaving()` ב-store.js מריץ `EditableUtils.flushPending()`, ואז כותב **יומן חירום** סינכרוני
+   ל-localStorage (`notebook.journal.<לשונית>`): רק פריטים ששונו ועוד לא ב-IDB. תמונות שכבר ב-IDB נרשמות כסימון `nb-saved-media:` ולא מועתקות.
+3. **טעינה:** היומן ממוזג מעל IDB לפני ש-`Store.ready()` נפתר (ולכן לפני המיזוג מהענן), ונמחק רק אחרי `tx.oncomplete`.
+4. **ציור מחדש** (`App.render`, `nbCore.rerender`) מריץ קודם `flushPending`, כדי שהמסך לא ייבנה מגרסה ישנה.
+5. **עדכון חי מהענן:** `mergeLive`: לכל פריט החדש לפי `updatedAt` נשאר. כל עוד יש שינוי שלא נשלח (`unsent`), גם תוספת ומחיקה מקומיות נשמרות.
+
+**כללים:** שמירה מושהית רק דרך `Editable.debounce` · `onsuccess` של IndexedDB אינו "נשמר", רק `oncomplete` · `updatedAt` חייב לגדול בכל עריכה ·
+לא לשמור את העורך ביציאה בלי שהוקלד בו משהו. **בדיקה:** `.claude/skills/verify/fast_refresh.py`.
 
 ## 6. ייצוא מסמכים — פרטי מימוש (`notebook/export.js`, `window.nbExport`)
 
