@@ -1,4 +1,4 @@
 .claude/*
 !.claude/skills/
 
-*.bak
+*.bak__pycache__/
