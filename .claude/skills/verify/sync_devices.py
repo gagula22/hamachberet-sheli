@@ -5,6 +5,7 @@ Some: ... sync_devices.py 7 12     Another copy of the site: --root DIR
 """
 import concurrent.futures
 import os
+import re
 import sys
 import threading
 import time
@@ -285,17 +286,201 @@ def _(c):
     c.expect(["n1"], body={"n1": "from B, later"})
 
 
-@case("the same note edited offline here, and later there: the later edit wins")
+def offline_conflict(c, mine, theirs):
+    """B writes offline, then A writes online, then B connects again. Returns the copy's id."""
+    c.B.offline(True)
+    c.B.edit("n1", mine)
+    c.B.wait(1.5)
+    c.A.edit("n1", theirs)
+    c.A.wait(1.5)
+    c.B.page.evaluate("window._t = []; const o = App.toast; App.toast = m => { _t.push(m); o.call(App, m) }")
+    c.B.offline(False)
+    c.B.wait(12)
+    return next((i for i in c.B.have("topics") if i != "n1"), "no copy")
+
+
+@case("the same note edited offline here, and later there: the later edit stays, the older is kept beside it, once")
+def _(c):
+    c.both("n1")
+    copy = offline_conflict(c, "offline, older", "online, newer")
+    want = {"n1": "online, newer", copy: "offline, older"}
+    c.expect(["n1", copy], body=want)
+    names = c.A.page.evaluate("Store.get('topics').map(t => t.name).concat(Store.get('notes').map(t => t.title))")
+    if sum(bool(re.fullmatch(r"עותק מהתנגשות: n1, \d+\.\d+\.\d{4} \d\d:\d\d", n)) for n in names) != 2:
+        c.problems.append(f"names: {names}")
+    if "שתי הגרסאות נשמרו" not in c.B.page.evaluate("_t.join()"):
+        c.problems.append("no message about the copy: " + c.B.page.evaluate("_t.join()"))
+    c.A.start(wait=3)
+    c.B.start(wait=3)
+    c.A.start(wait=3)
+    c.expect(["n1", copy], "after three refreshes", body=want)
+    c.B.delete(copy)
+    c.B.wait(3)
+    c.B.start(wait=3)
+    c.expect(["n1"], "after the copy is deleted")
+
+
+@case("offline here is the later edit: it stays, and the other device's text is kept beside it")
+def _(c):
+    c.both("n1")
+    c.B.offline(True)
+    c.A.edit("n1", "online, older")
+    c.A.wait(1.5)
+    c.B.edit("n1", "offline, newer")
+    c.B.wait(1)
+    c.B.offline(False)
+    c.B.wait(12)
+    copy = next((i for i in c.B.have("topics") if i != "n1"), "no copy")
+    c.expect(["n1", copy], body={"n1": "offline, newer", copy: "online, older"})
+
+
+@case("the same text written on both: no copy")
+def _(c):
+    c.both("n1")
+    offline_conflict(c, "the very same", "the very same")
+    c.expect(["n1"], body={"n1": "the very same"})
+
+
+@case("edited offline, closed, edited there, opened again: both versions are kept")
 def _(c):
     c.both("n1")
     c.B.offline(True)
     c.B.edit("n1", "offline, older")
     c.B.wait(1.5)
+    c.B.page.close()
     c.A.edit("n1", "online, newer")
     c.A.wait(1.5)
     c.B.offline(False)
+    c.B.start(wait=5)
+    copy = next((i for i in c.B.have("topics") if i != "n1"), "no copy")
+    c.expect(["n1", copy], body={"n1": "online, newer", copy: "offline, older"})
+
+
+@case("both versions hold heavy pictures and a file: each device keeps its own in full")
+def _(c):
+    c.both("n1")
+    heavy = lambda ch: f'<p>{ch}</p><img src="data:image/png;base64,{ch * 950 * 1024}"><span class="file-attachment" data-content="data:application/pdf;base64,{ch * 5000}"></span>'
+    offline_conflict(c, heavy("B"), heavy("A"))
+    for d, ch in ((c.A, "A"), (c.B, "B")):
+        for when in ("end", "after a refresh"):
+            bodies = list(d.have("topics").values())
+            if len(bodies) != 2 or heavy(ch) not in bodies:
+                c.problems.append(f"{when}: {ch} holds sizes {[len(b) for b in bodies]}")
+            if when == "end":
+                d.start(wait=4)
+
+
+@case("deleted offline here, edited there: the note comes back")
+def _(c):
+    c.both("n1", "n2")
+    c.B.offline(True)
+    c.B.delete("n1")
+    c.B.wait(1)
+    c.A.edit("n1", "edited after all")
+    c.A.wait(1.5)
+    c.B.offline(False)
     c.B.wait(12)
-    c.expect(["n1"], body={"n1": "online, newer"})
+    c.expect(["n1", "n2"], body={"n1": "edited after all"})
+
+
+@case("a note deleted with its sub-notes, and a sub-note edited offline there: both stay reachable")
+def _(c):
+    c.both("p", "k")
+    c.A.page.evaluate("Store.update('topics', l => l.map(t => t.id === 'k' ? { ...t, parentId: 'p' } : t))")
+    c.A.wait(2)
+    c.B.offline(True)
+    c.B.edit("k", "offline edit")
+    c.B.wait(1)
+    c.A.delete("p", "k")
+    c.A.wait(1.5)
+    c.B.offline(False)
+    c.B.wait(12)
+    for n, d in (("A", c.A), ("B", c.B)):
+        if sorted(d.have("topics")) != ["k", "p"]:
+            c.problems.append(f"{n}: {sorted(d.have('topics'))}")
+
+
+@case("the note is open and focused here while it changes there, then typing goes on")
+def _(c):
+    c.both("n1")
+    pg = c.B.start("notebook").page
+    pg.evaluate("TopicOpen.open('n1')")
+    pg.wait_for_timeout(600)
+    pg.locator(".nb-editor").click()
+    c.A.edit("n1", "<p>from the other device</p>")
+    c.A.wait(2)
+    pg.keyboard.type(" typed here")
+    c.B.wait(4)
+    for n, d in (("A", c.A), ("B", c.B)):
+        text = " | ".join(d.have("topics").values())
+        if "typed here" not in text or "from the other device" not in text or len(d.have("topics")) != 2:
+            c.problems.append(f"{n}: {text[:200]}")
+
+
+@case("the live channel is blocked (Brave, some phone networks): changes still go out")
+def _(c):
+    c.both("n1", "n2")
+    c.B.page.close()
+    c.B.ctx.route("**/Listen/channel**", lambda r: r.abort())
+    c.B.start(wait=2)
+    c.B.add("n3")
+    c.B.delete("n1")
+    c.B.edit("n2", "edited")
+    c.B.wait(14)
+    c.expect(["n2", "n3"], devices=("A",), body={"n2": "edited"})
+
+
+@case("an old backup is restored: the old text wins on every device, without copies")
+def _(c):
+    c.both("n1", "n2")
+    old = c.A.page.evaluate("JSON.stringify(Store.get())")
+    c.A.edit("n1", "newer text")
+    c.A.wait(2)
+    c.A.page.evaluate("s => Store.importJSON(new File([s], 'b.json'))", old)
+    c.A.wait(4)
+    c.expect(["n1", "n2"], body={"n1": "<p>n1</p>"})
+
+
+@case("the cloud answers for a moment as if a note with a heavy picture is not there: it stays, with its picture")
+def _(c):
+    c.A.ctx.add_init_script("window.__answers = {}")
+    c.A.start(wait=2)
+    body = '<p>t</p><img src="data:image/png;base64,' + "A" * (950 * 1024) + '">'
+    c.A.add("n1", body=body)
+    c.A.wait(2.5)
+    empty = "k => __answers[k]({ docs: [], metadata: { fromCache: false }, docChanges: () => [1] })"
+    for k in ("topics", "notes"):
+        c.A.page.evaluate(empty, k)
+    c.A.wait(2)
+    if c.A.have("topics") != {"n1": body} or list(c.A.have("notes")) != ["n1"]:
+        c.problems.append(f"A holds {[(i, len(b)) for k in ('topics', 'notes') for i, b in c.A.have(k).items()]}")
+
+
+@case("a full backup with many heavy pictures, a refresh, and a second device: no picture disappears")
+def _(c):
+    c.A.page.evaluate("""async () => { const t = Date.now(), topics = [];
+      const noise = n => { const k = document.createElement('canvas'); k.width = k.height = n; const x = k.getContext('2d'), d = x.createImageData(n, n);
+        for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 == 3 ? 255 : Math.random() * 256; x.putImageData(d, 0, 0); return k.toDataURL('image/png') };
+      for (let n = 0; n < 12; n++) topics.push({ id: 'h' + n, name: 'h' + n, parentId: null, createdAt: t, updatedAt: t,
+        body: '<p>text ' + n + '</p>' + Array.from({ length: 3 }, () => '<img src="' + noise(n % 3 ? 420 : 120) + '">').join('') });
+      await Store.importJSON(new File([JSON.stringify({ ...Store.get(), topics })], 'b.json')) }""")
+    real = """() => { const o = {}; (Store.get('topics') || []).forEach(t => o[t.id] = (t.body.match(/src="data:image[^"]{2000,}"/g) || []).length); return o }"""
+    want = {f"h{n}": 3 for n in range(12)}
+
+    def look(d, when):
+        got = d.page.evaluate(real)
+        if got != want:
+            c.problems.append(f"{when}: {got}")
+    c.A.wait(4)
+    look(c.A, "A after the import")
+    c.B.start(wait=3)
+    c.A.start(wait=16)                       # the site shrinks heavy pictures 5s after a load, and only then they fit in the cloud
+    look(c.A, "A after a refresh")
+    c.B.wait(2)
+    look(c.B, "B")
+    c.B.start(wait=3)
+    look(c.B, "B after a refresh")
+    look(c.A, "A at the end")
 
 
 @case("typed in the editor, refreshed at once")
