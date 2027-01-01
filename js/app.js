@@ -145,6 +145,8 @@
     },
 
     render() {
+      // מה שהוקלד ועוד לא נשמר נכנס ל-Store לפני שהמסך נבנה מחדש ממנו
+      if (window.EditableUtils && EditableUtils.flushPending) EditableUtils.flushPending();
       const path = (location.hash || '#/dashboard').replace(/^#\//, '');
       const parts = path.split('/');
       const id = parts[0] || 'dashboard';
