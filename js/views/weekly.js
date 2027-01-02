@@ -151,5 +151,10 @@
     if (root) { root.innerHTML = ''; render(root); }
   }
 
+  // פתיחת השבוע שבו נמצא יום מסוים (YYYY-MM-DD). נקרא לפני המעבר למסך (חיפוש)
+  window.WeeklyView = { show(key) {
+    const sunday = k => { const d = new Date(k + 'T12:00'); d.setDate(d.getDate() - d.getDay()); return d; };
+    weekOffset = Math.round((sunday(key) - sunday(Store.todayKey())) / 6048e5) || 0;
+  } };
   App.register('weekly', render);
 })();
