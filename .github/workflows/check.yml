@@ -1,0 +1,58 @@
+# Runs the verify checks on every pull request. Read-only: it cannot change code, merge, or reach Moshe's data.
+name: Check
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright && playwright install --with-deps chromium
+      - run: bash .claude/skills/verify/check.sh
+
+  # two devices, offline, crash and restore, against the Firebase emulator with a test user
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: changed
+        name: Does this change touch saving or sync?
+        run: |
+          if git diff --name-only origin/main...HEAD | grep -qE '^(js/(store|store-schema|sync-merge|firebase-[a-z-]+|app)\.js|js/components/(editable|data-transfer)\.js|js/views/|js/features/(autobackup|syncdiag|imgfit)/|\.claude/skills/verify/|\.github/)'; then
+            echo "run=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "No saving or sync files changed: skipped."
+          fi
+      - if: steps.changed.outputs.run == 'yes'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: steps.changed.outputs.run == 'yes'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - if: steps.changed.outputs.run == 'yes'
+        run: pip install playwright && playwright install --with-deps chromium
+      - if: steps.changed.outputs.run == 'yes'
+        run: |
+          for t in fast_refresh redraw_check sync_check sync_devices; do
+            echo "::group::$t"; python3 ".claude/skills/verify/$t.py"; echo "::endgroup::"
+          done
