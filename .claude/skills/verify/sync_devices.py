@@ -609,6 +609,107 @@ def _(c):
             c.problems.append(f"{where} lost the last words: {str(got.get('n1'))[:80]!r}")
 
 
+# ── a crash of the page (not a refresh: no "leaving" event) in the middle of typing without a pause ──
+
+def type_and_crash(c, key, before, after, slow_disk=False, later_clock=0, twice=False, heavy=False, refresh=False):
+    """B types without a pause in n1. Meanwhile A changes n1. B types on for `after` seconds, and its page crashes."""
+    # heavy: too big for the cloud, so the picture is only on B, where it was added
+    size = 1_300_000 if heavy else 4000
+    c.B.start() if heavy else None
+    (c.B if heavy else c.A).add("n1", body="<p>start</p>" + '<img src="data:image/png;base64,' + "Q" * size + '">')
+    (c.B if heavy else c.A).wait(3 if heavy else 2)
+    pg = c.B.start("notebook" if key == "topics" else "notes").page
+    if key == "topics":
+        pg.evaluate("TopicOpen.open('n1')")
+    else:
+        pg.evaluate("[...document.querySelectorAll('#view *')].filter(e => e.children.length === 0 && e.textContent.trim() === 'n1').pop().click()")
+    box = ".nb-editor" if key == "topics" else ".note-body"
+    pg.wait_for_selector(box)
+    pg.wait_for_timeout(900)
+    pg.locator(box).first.click(position={"x": 300, "y": 12})
+    count = [0]
+
+    def typing(seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            pg.keyboard.type(f"w{count[0]:03} ", delay=30)
+            count[0] += 1
+    typing(before)
+    if slow_disk:                # a weak computer: the change that arrives does not reach the disk before the crash
+        pg.evaluate("() => { IDBObjectStore.prototype.put = (p => function (...a) { if (this.name === 'kv') return p.call(this, 0, 'never'); return p.apply(this, a); })(IDBObjectStore.prototype.put); }")
+    change = """([k, n, ahead]) => Store.update(k, l => l.map(x => x.id === 'n1' ? { ...x, body: '<p>from the other device ' + n + '</p>' + x.body.slice(x.body.indexOf('<img')), updatedAt: Date.now() + ahead } : x))"""
+    c.A.page.evaluate(change, [key, 1, later_clock])
+    if twice:
+        typing(2)
+        c.A.page.evaluate(change, [key, 2, later_clock])
+    typing(after)
+    if refresh:
+        pg.reload()
+    else:
+        try:
+            pg.goto("chrome://crash", timeout=3000)
+        except Exception:
+            pass
+        pg.close()
+    c.B.start(wait=3)
+    for _ in range(18):          # after a crash, Firestore waits some seconds before the next page may write
+        if len(c.A.have(key)) > 1 and len(c.site.cloud(c.uid, key)) > 1:
+            break
+        c.A.wait(1)
+    last = f"from the other device {2 if twice else 1}"
+    for name, got in (("A", c.A.have(key)), ("B", c.B.have(key)), ("cloud", {i: v.get("body") for i, v in c.site.cloud(c.uid, key).items()})):
+        text = " | ".join(got.values())
+        if last not in text:
+            c.problems.append(f"{name}: the other device's text is gone: {[v[:60] for v in got.values()]}")
+        if "w000" not in text or (after > 4.5 and f"w{max(0, count[0] - 35):03}" not in text):
+            c.problems.append(f"{name}: the typing is gone: {[v[:60] for v in got.values()]}")
+        if len(got) != 2:
+            c.problems.append(f"{name}: {len(got)} notes, expected the note and one copy: {[v[:40] for v in got.values()]}")
+        if (name == "B" or not heavy) and any("Q" * size not in v for v in got.values()):
+            c.problems.append(f"{name}: a picture is missing")
+    now = c.B.have(key)          # once only: nothing new after another refresh
+    c.B.start(wait=3)
+    if c.B.have(key) != now or c.B.page.evaluate("Object.keys(localStorage).some(k => /^notebook\\.(journal|draft)\\./.test(k))"):
+        c.problems.append("another refresh changed the notes again")
+
+
+for _key, _name in (("topics", "notebook"), ("notes", "notes")):
+    for _title, _o in (
+            ("the other device's change arrives, 6s more of typing, crash", dict(before=2, after=6)),
+            ("the change arrives after the rescue copy was written, crash at once", dict(before=6, after=1.6)),
+            ("the same, and the other device's clock is ahead", dict(before=6, after=1.6, later_clock=60000)),
+            ("the change did not reach the disk before the crash", dict(before=2, after=6, slow_disk=True)),
+            ("the change did not reach the disk, arrived after the rescue copy", dict(before=6, after=1.6, slow_disk=True, later_clock=60000)),
+            ("two changes from the other device", dict(before=2, after=6, twice=True)),
+            ("a picture too heavy for the cloud", dict(before=2, after=6, heavy=True)),
+            ("a heavy picture, and the change did not reach the disk", dict(before=2, after=6, heavy=True, slow_disk=True)),
+            ("a refresh in place of the crash", dict(before=6, after=6, refresh=True))):
+        case(f"{_name}: typing without a pause. {_title}: both versions are kept")(
+            lambda c, k=_key, o=_o: type_and_crash(c, k, **o))
+
+
+@case("typing without a pause and a crash, nothing changed elsewhere: no copy is made")
+def _(c):
+    c.both("n1")
+    pg = c.B.start("notebook").page
+    pg.evaluate("TopicOpen.open('n1')")
+    pg.wait_for_timeout(900)
+    pg.locator(".nb-editor").click()
+    pg.keyboard.type("first ")
+    pg.wait_for_timeout(2500)
+    for i in range(50):
+        pg.keyboard.type(f"w{i:03} ", delay=30)
+    try:
+        pg.goto("chrome://crash", timeout=3000)
+    except Exception:
+        pass
+    pg.close()
+    c.B.start(wait=4)
+    got = c.B.have("topics")
+    if len(got) != 1 or "w020" not in got.get("n1", ""):
+        c.problems.append(f"{got}")
+
+
 def worker(site, jobs, lock, out):
     with sync_playwright() as p:
         b = p.chromium.launch()

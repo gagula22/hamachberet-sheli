@@ -39,6 +39,7 @@
   const body = t => String((t && t.body) || '');
   const strip = html => html.replace(IMG_RE, GIF_SRC).replace(FILE_RE, 'data-content=""');
   // data-content="" הוא תמיד קובץ חסר: קובץ ענן מסומן ב-data-fs, בלי data-content (media.js)
+  const slimForms = html => { const s = strip(html); return s.length > CUT ? [s, s.slice(0, CUT)] : [s]; };
   const isStripped = t => !!t && (t._imgStripped === true || body(t).indexOf(GIF) > -1 || body(t).indexOf('data-content=""') > -1);
   function hasMedia(t) {
     return (body(t).match(IMG_RE) || []).some(s => s.indexOf(GIF) < 0) || body(t).search(FILE_RE) > -1;
@@ -134,7 +135,7 @@
     return r;
   }
 
-  /* o: { key, local, cloud, base: Map|undefined, own(id, c) — האם המכשיר הזה כבר שלח או ראה את הגרסה c, tombs: {id: tomb}, first, gone: Set של פתקים שהשרת אישר שאינם }
+  /* o: { key, local, cloud, base: Map|undefined, unseen(id, c) — הפתק שוחזר אחרי קריסה באמצע הקלדה, והמשתמש לא ראה את c, own(id, c) — האם המכשיר הזה כבר שלח או ראה את הגרסה c, tombs: {id: tomb}, first, gone: Set של פתקים שהשרת אישר שאינם }
    * מחזיר { items, push: האם יש מה לשלוח, clear: סימוני מחיקה שפג תוקפם, foreign: [id] שהתחלפו בגרסת הענן, copies: [עותקים חדשים],
    * doubt: [id] שחסרים בתשובה מהענן. הם נשארים במכשיר עד שהשרת מאשר שנמחקו } */
   function merge(o) {
@@ -168,9 +169,10 @@
     }
     function both(id, l, c, b) {
       if (inCloud(l, c)) return l;
-      const there = b ? !sameItem(c, b) && !own(id, c) : !own(id, c);
+      const unseen = !!o.unseen && o.unseen(id, c);
+      const there = unseen || (b ? !sameItem(c, b) && !own(id, c) : !own(id, c));
       // בטעינה, גרסה מקומית ישנה ממה שכבר ראינו בענן היא שמירה שלא הושלמה, ולא עריכה
-      const here = !b || (!inCloud(l, b) && !(o.first && stamp(l) < stamp(b)));
+      const here = unseen || !b || (!inCloud(l, b) && !(o.first && stamp(l) < stamp(b)));
       if (!there) {
         if (here || stamp(l) > stamp(c)) return keep(id, l, c, b);
         return take(id, l, c, b);
@@ -179,7 +181,7 @@
       // השתנה בשני הצדדים, או שגרסה ישנה דרסה בענן גרסה חדשה
       const localWins = stamp(l) >= stamp(c);
       // בלי base אי אפשר לדעת אם זו התנגשות או מכשיר שלא עודכן: החדש נשאר, בלי עותק
-      if (b && keepBoth && !sameText(l, c)) addCopy(localWins ? c : l);
+      if ((b || unseen) && keepBoth && !sameText(l, c)) addCopy(localWins ? (isStripped(c) && hasMedia(l) && graft(c, l)) || c : l);
       if (localWins) return keep(id, l, c, b);
       return take(id, l, c, b);
     }
@@ -229,5 +231,5 @@
     return r;
   }
 
-  window.SyncMerge = { merge, byId, stamp, sameItem, copyOf, cloudForm, inCloud, tombOf, tombHolds, printOf, sameText, conflictCopy, restore, refill };
+  window.SyncMerge = { merge, byId, stamp, sameItem, copyOf, cloudForm, inCloud, tombOf, tombHolds, printOf, sameText, conflictCopy, restore, refill, isStripped, slimForms };
 })();

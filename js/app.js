@@ -59,6 +59,37 @@
   // כפול (insights) או לבניית-מחדש של מפת ה-3D ואיפוס המצלמה (tripmap). הם
   // שומרים על האחריות שלהם; ה-hook מדלג עליהם ומשאיר את ההתנהגות הקיימת.
   const SELF_MANAGED_ROUTES = new Set(['tripmap', 'insights']);
+  // מסכים שלא מציגים נתונים מהענן: ציור מחדש רק היה מוחק את מה שפתוח בהם (שרטוט, דשבורד מקובץ, מסמך, שיחה)
+  const NO_CLOUD_ROUTES = new Set(['sketch', 'voice', 'torot', 'wyckoff', 'docstudio', 'filedash', 'jobnav',
+    'stickers', 'pmkit', 'searchstudio', 'assistant']);
+
+  // ── טקסט בשדה שעוד לא נשמר (למשל "משימה חדשה" לפני לחיצה על הוסף) ─────────
+  // ציור מחדש בגלל הענן בונה את השדות מחדש. שדה שנערך, ושהמסך החדש מציג בו את הערך שלפני העריכה, לא נשמר
+  // ⇒ מה שהוקלד מוחזר אליו. שדה שנשמר מוצג עם הערך השמור, ולא נוגעים בו.
+  const DRAFT_FIELDS = 'textarea, select, input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=button]):not([type=submit]):not([type=range]):not([type=color])';
+  const before = new WeakMap();   // שדה → הערך שלפני העריכה
+  const fieldKind = f => [f.tagName, f.type, f.className, f.placeholder || ''].join('|');
+  function takeDrafts(view) {
+    const all = [...view.querySelectorAll(DRAFT_FIELDS)];
+    return all.filter(f => before.has(f) && f.value !== before.get(f)).map(f => {
+      const alike = all.filter(x => fieldKind(x) === fieldKind(f));
+      return { kind: fieldKind(f), at: alike.indexOf(f), of: alike.length, was: before.get(f), value: f.value };
+    });
+  }
+  function putDrafts(view, drafts) {
+    if (!drafts.length) return;
+    const all = [...view.querySelectorAll(DRAFT_FIELDS)];
+    drafts.map(d => {
+      const alike = all.filter(x => fieldKind(x) === d.kind);
+      return [alike.length === d.of ? alike[d.at] : null, d];   // מספר השדות השתנה: לא ברור לאיזה מהם
+    }).forEach(([f, d]) => {
+      if (!f || f.value !== d.was) return;
+      before.set(f, d.was);
+      f.value = d.value;
+      // סינון וטפסים ששומרים את הערך בצד צריכים לדעת. לא ב-select: שם בחירה יכולה להפעיל פעולה.
+      if (f.tagName !== 'SELECT') f.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
 
   const App = {
     sections: SECTIONS,
@@ -76,16 +107,46 @@
       // is ready so data views (e.g. the notebook topic tree) aren't stuck
       // empty until the user navigates away and back.
       if (window.Store && Store.ready) {
-        Store.ready().then(() => this.render()).catch(() => {});
+        Store.ready().then(() => this.redraw()).catch(() => {});
       }
       // אם נתוני ענן הגיעו בזמן עריכה, onCloudUpdate דחה את הרינדור (כדי לא
       // לאבד את הסמן). ברגע שהעריכה מסתיימת — מציירים מחדש עם הנתונים הטריים.
-      document.addEventListener('focusout', () => {
-        if (this._cloudPending) {
-          this._cloudPending = false;
-          setTimeout(() => this.render(), 0);
-        }
+      // ⚠️ לא באמצע לחיצה או גרירה: היציאה מהעורך קורית כבר ב-mousedown, וציור באותו רגע מוחק את הכפתור
+      // שלוחצים עליו, כך שהלחיצה לא עושה כלום.
+      const settle = () => {
+        if (!this._cloudPending || this._pressing) return;
+        this._cloudPending = false;
+        this.onCloudUpdate();
+      };
+      const press = () => { this._pressing = true; };
+      const release = () => { this._pressing = false; setTimeout(settle, 80); };   // 80: שה-click יספיק לפני הציור
+      document.addEventListener('pointerdown', press, true);
+      document.addEventListener('pointerup', release, true);
+      document.addEventListener('pointercancel', release, true);
+      document.addEventListener('dragstart', press, true);
+      document.addEventListener('dragend', release, true);
+      window.addEventListener('blur', release);
+      document.addEventListener('focusout', () => setTimeout(settle, 0));
+      document.addEventListener('focusin', e => {
+        const f = e.target;
+        if (f.matches && f.matches(DRAFT_FIELDS) && !before.has(f)) before.set(f, f.value);
       });
+    },
+
+    // איזה כלי מוצג: בעמוד-מרכז ובצרור הכתובת היא של המעטפת, והכלי עצמו רשום על המיכל שלו
+    shownRoute() {
+      const tabs = document.querySelectorAll('#view [data-hub-tool]');
+      if (tabs.length) return tabs[tabs.length - 1].dataset.hubTool;
+      return (location.hash || '').replace(/^#\//, '').split('/')[0];
+    },
+
+    // ציור מחדש של אותו מסך בגלל נתונים שהגיעו (לא בגלל פעולה של המשתמש)
+    redraw() {
+      if (NO_CLOUD_ROUTES.has(this.shownRoute())) return;
+      const view = document.getElementById('view');
+      const drafts = takeDrafts(view);
+      this.render();
+      putDrafts(view, drafts);
     },
 
     syncTopbarHeight() {
@@ -145,6 +206,7 @@
     },
 
     render() {
+      this._cloudPending = false;
       // מה שהוקלד ועוד לא נשמר נכנס ל-Store לפני שהמסך נבנה מחדש ממנו
       if (window.EditableUtils && EditableUtils.flushPending) EditableUtils.flushPending();
       const path = (location.hash || '#/dashboard').replace(/^#\//, '');
@@ -193,14 +255,13 @@
     // (contenteditable/input ממוקד) — רינדור היה מאבד את הסמן; דוחים ל-focusout.
     onCloudUpdate() {
       // views שמנהלים את עצמם — לא לכפות עליהם רינדור גלובלי (ראה SELF_MANAGED_ROUTES).
-      const route = (location.hash || '').replace(/^#\//, '').split('/')[0];
-      if (SELF_MANAGED_ROUTES.has(route)) return;
+      if (SELF_MANAGED_ROUTES.has(this.shownRoute())) return;
       const ae = document.activeElement;
-      if (ae && (ae.isContentEditable || ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) {
+      if (this._pressing || (ae && (ae.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(ae.tagName)))) {
         this._cloudPending = true;
         return;
       }
-      this.render();
+      this.redraw();
     },
 
     greeting() {

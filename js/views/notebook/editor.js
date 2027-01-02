@@ -67,7 +67,7 @@
       // כך שאין רקורסיה דרך ה-save שההמרה עצמה מפעילה.
       if (_MED.convertHeavyImagesToCloud) _MED.convertHeavyImagesToCloud(editor, save);
     }
-    const save = Editable.debounce(saveImmediate, 500);
+    const save = Editable.debounce(saveImmediate, 500, () => Store.keepDraft('topics', topic.id, { body: getCleanHTML() }, shownBody));
 
     // כפתור מאוחד "שמור לענן": שומר מקומית מיד ואז דוחף לענן (Firestore).
     // אם אין רשת/חיבור — נשמר מקומית ויעלה אוטומטית כשהרשת חוזרת.

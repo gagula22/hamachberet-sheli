@@ -222,8 +222,10 @@
     loadTombs();
     const r = M.merge({
       key, local: before, cloud, base: base[key] || (o.cached ? M.byId(cloud) : undefined), first, gone: o.gone,
-      tombs: tombs[key] || {}, own: (id, c) => !!known[key].get(id) && known[key].get(id).has(M.printOf(c))
+      tombs: tombs[key] || {}, own: (id, c) => !!known[key].get(id) && known[key].get(id).has(M.printOf(c)),
+      unseen: (id, c) => Store.unseenByDraft(key, c)
     });
+    Store.draftMerged(key);
     const old = base[key];
     base[key] = new Map(cloud.filter(c => c && c.id != null).map(c => [String(c.id), M.copyOf(c)]));
     r.doubt.forEach(id => base[key].set(id, old.get(id)));
@@ -505,7 +507,10 @@
           // Real-time update from another device
           const data = snap.data();
           MAIN_DOC_KEYS.forEach(k => {
-            if (data[k] !== undefined) Store._fromCloud(k, unsent(k) ? mergeByKey(k, Store.get(k), data[k]) : data[k]);
+            if (data[k] === undefined) return;
+            const next = unsent(k) ? mergeByKey(k, Store.get(k), data[k]) : data[k];
+            // רק מה שבאמת השתנה: כל כתיבה חוזרת עם כל 8 המפתחות, וקודם המסך צויר מחדש 8 פעמים
+            if (!M.sameItem(next, Store.get(k))) Store._fromCloud(k, next);
           });
         }
       }, () => { if (mainFirst) { mainFirst = false; checkDone(); } });
@@ -636,6 +641,10 @@
       Store.set(key, Store.get(key).concat(copy));
       announceCopies(key, [copy]);
     },
+
+    // האם הגוף הזה הגיע ממכשיר אחר, ועורך פתוח עוד לא הציג אותו (Store.keepDraft)
+    isForeign(key, id, body) { return !!foreignBody[key] && body !== undefined && foreignBody[key].get(String(id)) === body; },
+    announceCopies: announceCopies,
 
     flush() {
       if (!this.enabled || !userId) return Promise.resolve();

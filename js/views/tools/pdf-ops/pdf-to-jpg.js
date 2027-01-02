@@ -46,7 +46,10 @@
         }
         window.PdfOps.setStatus(status, '✓ הומרו ' + n + ' עמודים ל-JPG — הורד' + (n > 1 ? ' (zip)' : ''), 'ok');
       } catch (e) { console.error('[pdf2jpg]', e); window.PdfOps.setStatus(status, 'שגיאה: ' + (e && e.message || ''), 'err'); }
-      finally { goBtn.disabled = false; goBtn.textContent = t; }
+      finally {
+        if (pdf) pdf.destroy();   // בלי זה pdf.js מחזיק את כל הקובץ עד רענון
+        goBtn.disabled = false; goBtn.textContent = t;
+      }
     }
 
     return App.el('div', { class: 'card' }, [

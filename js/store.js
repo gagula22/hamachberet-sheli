@@ -120,7 +120,8 @@
     }
     return same(now, was) ? null : { value: pack(now, was, dropNewMedia) };
   }
-  function applyDiff(cur, d) {
+  // disk: הרשימה שהיומן נכתב מולה, אם cur כבר שונה. ממנה מוחזרות התמונות שנרשמו כסימון
+  function applyDiff(cur, d, disk) {
     if ('value' in d) return unpack(d.value, cur);
     if (d.list) {
       const set = new Map(d.set.map(x => [String(x.id), x])), del = new Set(d.del);
@@ -128,7 +129,7 @@
         const id = String(x.id), n = set.get(id);
         set.delete(id);
         // לשונית אחרת כבר שמרה גרסה חדשה יותר: היא נשארת
-        return !n || (x.updatedAt || 0) > (n.updatedAt || 0) ? x : unpack(n, x);
+        return !n || (x.updatedAt || 0) > (n.updatedAt || 0) ? x : unpack(n, disk ? [x, itemOf(disk, id)] : x);
       });
       set.forEach(n => out.push(unpack(n, null)));
       return out;
@@ -162,21 +163,112 @@
         const keys = diffAll(dropNewMedia);
         if (Object.keys(keys).length) localStorage.setItem(journalKey, JSON.stringify({ at: Date.now(), keys }));
         journalNo = changeNo;
+        if (draft && draft.done) dropDraft(draft);   // הכול כבר ביומן הזה
         return;
       } catch (e) { console.warn('journal write failed', e); }
     }
   }
+  // הקלדה רצופה, בלי הפסקה: השמירה הרגילה מחכה להפסקה, כי היא כותבת את כל המחברת (במחברת של 70MB במחשב חלש,
+  // כ-4 שניות תקיעה). עד אז נכתב ליומן רק הפתק שמקלידים בו, כדי שקריסה של הדף לא תאבד אותו.
+  // ⚠️ ייתכן שבזמן ההקלדה הגיעה ממכשיר אחר גרסה שהעורך לא הציג (beforeEditorSave מטפל בה רק בשמירה רגילה, וקריסה
+  // קודמת לה). לכן נרשם גם from: טביעות של הגרסאות שההקלדה נשענת עליהן. אחרי קריסה, גרסה שאינה שם היא של מכשיר
+  // אחר, ושתי הגרסאות נשמרות: כאן (replayDraft) אם היא על הדיסק, וב-SyncMerge.merge אם היא רק בענן.
+  // ⚠️ השם לא מתחיל ב-JOURNAL: גרסאות עד store v=22 קוראות כל מה שמתחיל בו, וצורה שהן לא מכירות מפילה אצלן את הטעינה.
+  const DRAFT = 'notebook.draft.', draftKey = DRAFT + journalKey.slice(JOURNAL.length), UNSENT = 'mahberet.draftFrom';
+  let draft = null;               // { key, id, at, item, from: Set, done: הפתק נשמר כרגיל, והיומן מיותר מרגע שזה על הדיסק }
+  const itemOf = (list, id) => (Array.isArray(list) ? list : []).find(i => String(i.id) === String(id));
+  function printOf(body) {
+    let h = 5381;
+    const s = body.replace(DATA_URI, mediaId);
+    for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+    return s.length + ':' + h.toString(36);
+  }
+  // גם בצורה שבה הענן מחזיק פתק גדול: בלי המדיה, ואולי קטוע
+  function addPrints(from, body) {
+    if (typeof body !== 'string') return;
+    const p = printOf(body);
+    if (from.has(p)) return;
+    from.add(p);
+    SyncMerge.slimForms(body).forEach(b => from.add('slim' + printOf(b)));
+  }
+  const knows = (from, x) => from.has(SyncMerge.isStripped(x) ? 'slim' + printOf(SyncMerge.slimForms(x.body || '')[0]) : printOf(x.body || ''));
+  const isForeign = (key, id, body) => !!(window.FirebaseSync && FirebaseSync.isForeign && FirebaseSync.isForeign(key, id, body));
+
+  // onDisk: כל הגרסאות שאולי יהיו על הדיסק בזמן הקריסה. רק תמונה שנמצאת בכולן נרשמת כסימון, והשאר נכתבות במלואן.
+  function writeDraft(onDisk) {
+    const d = draft, maps = onDisk.map(mediaOf);
+    const shared = { m: [...maps[0].entries()].filter(([id]) => maps.every(m => m.has(id))).map(([, u]) => u) };
+    for (const dropNewMedia of [false, true]) {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ at: d.at, key: d.key, from: [...d.from], item: pack(d.item, shared, dropNewMedia) }));
+        return;
+      } catch (e) {}
+    }
+  }
+  function keepDraft(key, id, fields, shown) {
+    if (!loaded || !isList(state[key])) return;
+    const old = draft && draft.key === key && draft.id === String(id) ? draft : null;
+    const x = itemOf(state[key], id) || (old && !old.done && old.item), disk = itemOf(saved[key], id);
+    if (!x) return;
+    const from = old ? old.from : new Set();
+    addPrints(from, shown);
+    if (old) addPrints(from, old.item.body);
+    [x, disk].forEach(v => { if (v && !isForeign(key, id, v.body)) addPrints(from, v.body); });
+    const at = Math.max(Date.now(), (x.updatedAt || 0) + 1);
+    draft = { key, id: String(id), at, from, item: Object.assign({}, x, fields, { updatedAt: at }) };
+    writeDraft([disk, x]);
+  }
+  // שינוי שנעשה במכשיר הזה. הפתק נשמר או נמחק ⇒ היומן מיותר. שינוי ברקע (כיווץ תמונות) ⇒ רק עוד גרסה מוכרת.
+  function settleDraft(key) {
+    if (!draft || draft.key !== key || draft.done) return;
+    const x = itemOf(state[key], draft.id);
+    if (x && isForeign(key, draft.id, x.body)) return;
+    if (!x || (x.updatedAt || 0) >= draft.at) draft.done = true; else addPrints(draft.from, x.body);
+  }
+  function dropDraft(d) {
+    if (!d || draft !== d) return;
+    localStorage.removeItem(draftKey);
+    draft = null;
+  }
+
   let replayed = [];              // יומנים שמוזגו, ויימחקו רק אחרי שהתוצאה על הדיסק
-  function replayJournals() {
-    const found = [];
+  const crashCopies = [];         // [key, עותק] שנוצרו עכשיו, כדי להודיע עליהם
+  let draftFrom = {};             // key → { id: from } של טיוטות ששוחזרו, עד המיזוג הראשון עם הענן
+  try { draftFrom = JSON.parse(localStorage.getItem(UNSENT)) || {}; } catch {}
+  function keepDraftFrom() {
     try {
-      Object.keys(localStorage).filter(k => k.startsWith(JOURNAL)).forEach(k => {
+      if (Object.keys(draftFrom).length) localStorage.setItem(UNSENT, JSON.stringify(draftFrom)); else localStorage.removeItem(UNSENT);
+    } catch {}
+  }
+  function replayDraft(d) {
+    const key = d.key, list = isList(state[key]) ? state[key] : [], x = itemOf(list, d.item.id), mine = unpack(d.item, x);
+    let items = x ? list : list.concat(mine);
+    if (x) {
+      const newer = (x.updatedAt || 0) > d.at, lost = newer ? mine : x;
+      if (!knows(new Set(d.from), x) && !SyncMerge.sameText(x, mine)) {
+        const copy = SyncMerge.conflictCopy(key, lost);
+        if (!itemOf(list, copy.id)) { items = items.concat(copy); crashCopies.push([key, copy]); }
+      }
+      if (!newer) items = items.map(i => i === x ? mine : i);
+    }
+    state[key] = items;
+    touch(key);
+    (draftFrom[key] = draftFrom[key] || {})[d.item.id] = d.from;
+    keepDraftFrom();
+  }
+  function replayJournals() {
+    const found = [], before = Object.assign({}, state);
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith(JOURNAL) || k.startsWith(DRAFT)).forEach(k => {
         try { found.push([k, JSON.parse(localStorage.getItem(k))]); } catch {}
       });
     } catch {}
-    found.sort((a, b) => a[1].at - b[1].at).forEach(([name, j]) => {
-      Object.keys(j.keys).forEach(k => {
-        try { state[k] = applyDiff(state[k], j.keys[k]); touch(k); } catch (e) { console.warn('journal replay failed', k, e); }
+    // טיוטות קודם: יומן של יציאה מהדף נכתב תמיד אחריהן
+    const isDraft = n => n.startsWith(DRAFT);
+    found.sort((a, b) => isDraft(b[0]) - isDraft(a[0]) || a[1].at - b[1].at).forEach(([name, j]) => {
+      if (isDraft(name)) { try { replayDraft(j); } catch (e) { console.warn('draft replay failed', e); } }
+      else Object.keys(j.keys || {}).forEach(k => {
+        try { state[k] = applyDiff(state[k], j.keys[k], before[k]); touch(k); } catch (e) { console.warn('journal replay failed', k, e); }
       });
       replayed.push(name);
     });
@@ -205,6 +297,14 @@
     loaded = true;
     trackAll();
     if (restored || changed || saveAfterLoad) { saveNow(); emit(); }
+    if (crashCopies.length) {
+      const tell = () => {
+        const byKey = {};
+        crashCopies.forEach(([k, c]) => (byKey[k] = byKey[k] || []).push(c));
+        if (window.FirebaseSync && FirebaseSync.announceCopies) Object.keys(byKey).forEach(k => FirebaseSync.announceCopies(k, byKey[k]));
+      };
+      if (document.readyState === 'complete') tell(); else window.addEventListener('load', tell);
+    }
   }
 
   function afterLoad(stored) {
@@ -243,7 +343,9 @@
   function saveNow() {
     // לפני שהנתונים נקראו, state הוא ברירת המחדל: שמירה עכשיו הייתה מוחקת את כל המחברת במכשיר
     if (!loaded) { saveAfterLoad = true; return; }
-    const upTo = changeNo, done = replayed;
+    const upTo = changeNo, done = replayed, settled = draft && draft.done ? draft : null;
+    // גרסה ממכשיר אחר עומדת להחליף על הדיסק את זו שהטיוטה נכתבה מולה
+    if (draft && !draft.done && dirty.has(draft.key)) writeDraft([itemOf(saved[draft.key], draft.id), itemOf(state[draft.key], draft.id)]);
     const parts = [...dirty.keys()].map(k => [k, snap(state[k])]);
     const onDisk = () => {
       parts.forEach(([k, v]) => { saved[k] = v; if (dirty.get(k) <= upTo) dirty.delete(k); });
@@ -251,6 +353,7 @@
       try {
         done.forEach(n => localStorage.removeItem(n));
         if (upTo >= journalNo) localStorage.removeItem(journalKey);
+        dropDraft(settled);
       } catch {}
     };
     // Primary: IndexedDB — no quota issues
@@ -330,6 +433,7 @@
 
     set(key, value) {
       state[key] = value;
+      settleDraft(key);
       touch(key);
       track(key, true);
       scheduleSave();
@@ -341,8 +445,17 @@
       saveNow();
     },
     ready() { return idbLoadPromise; },
+    // shown: הגוף שהעורך הציג או שמר לאחרונה (כמו ב-FirebaseSync.beforeEditorSave)
+    keepDraft(key, id, fields, shown) { keepDraft(key, id, fields, shown); },
+    // פתק ששוחזר אחרי קריסה, והענן מחזיק גרסה שההקלדה לא נשענה עליה. תקף עד המיזוג הראשון של המפתח.
+    unseenByDraft(key, x) {
+      const from = (draftFrom[key] || {})[x.id];
+      return !!from && !knows(new Set(from), x);
+    },
+    draftMerged(key) { if (draftFrom[key]) { delete draftFrom[key]; keepDraftFrom(); } },
     update(key, fn) {
       state[key] = fn(state[key]);
+      settleDraft(key);
       touch(key);
       track(key, true);
       scheduleSave();
@@ -365,6 +478,7 @@
 
     reset() {
       state = structuredClone(DEFAULTS);
+      if (draft) draft.done = true;
       Object.keys(state).forEach(touch);
       trackAll();
       saveNow();
@@ -390,6 +504,7 @@
             const parsed = JSON.parse(reader.result);
             const copies = loaded ? keepNewer(parsed) : 0;
             state = Object.assign(structuredClone(DEFAULTS), parsed);
+            if (draft) draft.done = true;
             Object.keys(state).forEach(touch);
             trackAll();   // פתק שלא נמצא בגיבוי לא נחשב "נמחק"
             saveNow();

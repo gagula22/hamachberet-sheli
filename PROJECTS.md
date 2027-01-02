@@ -46,6 +46,8 @@
 - **בוצע (2.1.2027, PR 1):** טעינה לפי לחיצה, `js/lazy.js` (בבעלות P-01) + `LAZY_GROUPS`/`LAZY_ROUTES` ב-index.html.
   כניסה ראשונה: 166→67 קבצים, 877→347KB. מנגנון וכללים: ARCHITECTURE §3א.
   ⚠️ קובץ של עמוד עצל = שורה בקבוצה שלו ב-`LAZY_GROUPS`, **לא** תגית `<script>`.
+- **בוצע (2.1.2027):** עדכון מהענן לא מוחק לחיצה או טקסט שעוד לא נשמר (`redraw`, `NO_CLOUD_ROUTES`). ARCHITECTURE §15. בדיקה: `redraw_check.py`.
+  ⚠️ מסך חדש שלא מציג נתוני Store ⇒ להוסיף ל-`NO_CLOUD_ROUTES` ב-`app.js`.
 - **זהירות:** זהו הקובץ שהכי הרבה פרויקטים נוגעים בו — כל שינוי כאן מחייב בדיקת כל המסכים.
   ⚠️ מאז SW v3: קובץ ששונה בלי הקפצת `?v=` **לא יגיע לעולם** למחשב שכבר ביקר.
 
@@ -55,6 +57,7 @@
 - **סטטוס:** ✅ יציב (store v21)
 - **בוצע (2.1.2027, v=21):** יומן חירום ב-localStorage ביציאה מהדף, כדי שרענון או סגירה לא יאבדו הקלדה. ARCHITECTURE §5ג.
   ⚠️ מסך עם שמירה מושהית משתמש ב-`Editable.debounce` (לא `setTimeout` משלו), אחרת ההקלדה בו לא נשמרת ביציאה.
+- **בוצע (2.1.2027, v=23):** `Store.keepDraft`, יומן חירום לפתק שמקלידים בו ברצף. ARCHITECTURE §5ג.
 - **זהירות:** `Store.dateKey` הוא UTC — חישובי תאריך מחייבים עיגון `T12:00`.
 
 ### P-03 · סנכרון ענן Firebase
@@ -67,6 +70,7 @@
   ARCHITECTURE §6. ⚠️ אל תצמצמו בחזרה ל"תמונות בלבד".
 - **בוצע (2.1.2027, v=36):** עדכון חי מהענן לא דורס שינוי מקומי שעוד לא נשלח. ARCHITECTURE §5ג.
 - **בוצע (2.1.2027, v=37):** מיזוג משולש ב-`sync-merge.js`, סימוני מחיקה, "עותק מהתנגשות", ו"אבחון ענן" שמשווה תוכן. `pageCount` לא נשלח לבדו. ARCHITECTURE §5ד.
+- **בוצע (2.1.2027, v=38):** מפתח ב-`data/main` שלא השתנה לא מפעיל ציור מחדש.
 - **⏳ באמצע (7.7.2026): מעבר בקאנד `my-notebook-b5229` → `my-notebook-26ff5`.** העלאות קבצים ל-Storage נחסמות ב-CORS (האתר ב-GitHub Pages; ל-bucket אין כלל למקור `gagula22.github.io`), ו-b5229 לא נגיש בקונסול של המשתמש → מעבר לפרויקט שבבעלותו. **קובץ יחיד לשנות: `firebase-config.js`.** צ'ק-ליסט מלא + מצב + כללים + CORS: **`MIGRATION-b5229-to-26ff5.md`**. ARCHITECTURE §5א. ⚠️ אל תחליף קונפיג לפני ש-26ff5 מוקם מלא + הגיבוי ירד.
 - **משימות פתוחות:**
   - [x] מחוון "נשמר" כוזב — כפתור 💾 עכשiv קורא `verifyCloud` (אימות-שרת) לפני "נשמר בענן" (`8840664`, P-11/editor.js v=51)
@@ -80,6 +84,7 @@
 - **בבעלות:** `js/components/data-transfer.js` (`window.DataBackup`), `js/features/autobackup/` (`window.AutoBackup`)
 - **מהות:** ייצוא/ייבוא/הדבקת JSON; צילום יומי ל-IndexedDB `hamachberet-backups` (14 אחרונים) + שחזור בטוח.
 - **סטטוס:** ✅ יציב. טקסט שנכתב אחרי הגיבוי נשמר כעותק בייבוא ובשחזור (ARCHITECTURE §5ד)
+- **זהירות:** כל צילום הוא עותק מלא של המחברת. לא קוראים את כולם יחד (`getAll`), רק `getKeys` ו-`getOne` (2.1.2027).
 
 ### P-05 · עיצוב גלובלי וערכות נושא
 - **בבעלות:** `css/tokens.css`, `css/layout.css`, `css/components.css`, `js/features/theme/` (`window.Theme`), `css/features/theme-dark.css`
@@ -191,6 +196,7 @@
 ### P-31 · קשרים בין נושאים
 - **בבעלות:** `js/features/backlinks/`, `js/views/graph/`, `js/components/topic-open.js` (`window.TopicOpen`)
 - **מהות:** פאנל "מי מקשר לכאן" (MutationObserver, אזכורי מילה-שלמה עם גבולות עבריים ידניים), מפת-קשרים SVG.
+- **בוצע (2.1.2027):** הסריקה בלי תמונות, ורק על פתקים שהשתנו.
 
 ### P-32 · מרכז הדגשות | P-33 · כרטיסיות זיכרון | P-34 · לוח שרטוט | P-35 · רשימת קריאה | P-37 · ביום הזה | P-38 · פרומטים
 - **בבעלות (בהתאמה):** `js/views/highlights/` · `js/views/flashcards/` (מפתח `flashcards`) · `js/views/sketch/` · `js/views/readinglist/` (מפתח `readingList`) · `js/features/onthisday/` · `js/views/prompts/` (מפתח `prompts`, `css/features/prompts.css`)
@@ -221,6 +227,7 @@
 ## §5. תחום כלים (TOOLS) — כל כלי עצמאי לחלוטין
 
 ### P-40 · מעטפת הכלים
+- **זהירות, לכל הכלים (2.1.2027):** כל `pdfjsLib.getDocument` נסגר ב-`finally` עם `destroy()`, וכל `_loadFfmpeg` ב-`_releaseFfmpeg`. בלי זה הקובץ נשאר בזיכרון עד רענון.
 - **בבעלות:** `js/views/stickers.js` — hero + אריחים + מודאל; בנייה עצלה. נקודת-מגע לכל כלי חדש.
 - **עדכון (6.7.2026, `18a99e7`, stickers v=38):** 5 הקטגוריות הפכו ל**אקורדיון מתקפל**
   (מצב פר-קטגוריה ב-localStorage; הראשונה פתוחה) — פותר את עומס 21 האריחים בבת-אחת.

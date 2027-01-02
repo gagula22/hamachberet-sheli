@@ -127,8 +127,9 @@
   </aside>
     <script src="js/store-schema.js?v=4"></script>
   <script src="js/firebase-config.js?v=18"></script>
-  <script src="js/store.js?v=22"></script>
-  <script src="js/app.js?v=40"></script>
+  <script src="js/sync-merge.js?v=2"></script>
+  <script src="js/store.js?v=25"></script>
+  <script src="js/app.js?v=41"></script>
   <!-- טעינה לפי לחיצה (P-01, 15.12.2026): כל עמוד שאינו לוח הבקרה נטען רק בכניסה הראשונה אליו.
        קובץ של עמוד עצל = שורה בקבוצה שלו כאן (לא תגית <script>). שינוי בקובץ = הקפצת ?v= כאן. מנגנון: js/lazy.js.
        deps = קבוצות שנטענות לפני. LAZY_ROUTES = איזה עמוד (#/id) צריך איזו קבוצה. -->
@@ -145,14 +146,14 @@
       ] },
       "vt": { files: [
         "js/views/tools/video-transcriber/utils.js?v=26",
-        "js/views/tools/video-transcriber/audio.js?v=28",
+        "js/views/tools/video-transcriber/audio.js?v=29",
         "js/views/tools/video-transcriber/save.js?v=26",
-        "js/views/tools/video-transcriber/ffmpeg.js?v=26",
+        "js/views/tools/video-transcriber/ffmpeg.js?v=27",
         "js/views/tools/video-transcriber/worker-api.js?v=30",
         "js/views/tools/video-transcriber/mp3.js?v=28"
       ] },
       "editable": { files: [
-        "js/components/editable/utils.js?v=23",
+        "js/components/editable/utils.js?v=24",
         "js/components/editable/image.js?v=27",
         "js/components/editable/index.js?v=18"
       ] },
@@ -161,9 +162,9 @@
         "js/views/notebook/media.js?v=64",
         "js/views/notebook/index.js?v=51",
         "js/views/notebook/export.js?v=64",
-        "js/views/notebook/editor.js?v=60",
+        "js/views/notebook/editor.js?v=62",
         "js/features/voice/dictation.js?v=1",
-        "js/features/backlinks/index.js?v=2"
+        "js/features/backlinks/index.js?v=3"
       ], deps: ["editable", "htmlpdf"] },
       "calendar": { files: [
         "js/views/daily.js?v=16",
@@ -172,7 +173,7 @@
         "js/views/calendar.js?v=18"
       ], deps: ["editable"] },
       "notes": { files: [
-        "js/views/notes.js?v=19"
+        "js/views/notes.js?v=21"
       ], deps: ["editable"] },
       "life": { files: [
         "js/views/todos.js?v=16",
@@ -211,8 +212,8 @@
       ] },
       "tools": { files: [
         "js/views/tools/word-to-pdf/index.js?v=27",
-        "js/views/tools/pdf-to-word/index.js?v=36",
-        "js/views/tools/pdf-translator/index.js?v=27",
+        "js/views/tools/pdf-to-word/index.js?v=37",
+        "js/views/tools/pdf-translator/index.js?v=28",
         "js/views/tools/video-transcriber/ui-toast.js?v=26",
         "js/views/tools/video-transcriber/index.js?v=28",
         "js/views/tools/pdf-ops/shared.js?v=2",
@@ -220,24 +221,24 @@
         "js/views/tools/pdf-ops/split.js?v=1",
         "js/views/tools/pdf-ops/delete.js?v=1",
         "js/views/tools/pdf-ops/rotate.js?v=1",
-        "js/views/tools/pdf-ops/pdf-to-jpg.js?v=1",
+        "js/views/tools/pdf-ops/pdf-to-jpg.js?v=2",
         "js/views/tools/pdf-ops/img-to-pdf.js?v=1",
-        "js/views/tools/pdf-ops/compress.js?v=1",
+        "js/views/tools/pdf-ops/compress.js?v=2",
         "js/views/tools/pdf-ops/flatten.js?v=1",
         "js/views/tools/pdf-ops/unlock.js?v=1",
-        "js/views/tools/pdf-ops/ocr.js?v=1",
+        "js/views/tools/pdf-ops/ocr.js?v=2",
         "js/views/tools/pdf-ops/watermark.js?v=1",
         "js/views/tools/pdf-ops/reorder.js?v=1",
         "js/views/tools/pdf-ops/fill-form.js?v=1",
         "js/views/tools/docx-edit/index.js?v=1",
         "js/views/tools/xlsx-maker/index.js?v=1",
         "js/views/tools/doc-scan/index.js?v=2",
-        "js/views/tools/pdf-book-translator/engine.js?v=3",
+        "js/views/tools/pdf-book-translator/engine.js?v=4",
         "js/views/tools/pdf-book-translator/index.js?v=2",
         "js/views/stickers.js?v=38"
       ], deps: ["pdfjs", "htmlpdf", "ptr", "vt"] },
       "filedash": { files: [
-        "js/views/tools/file-dashboard/extract.js?v=1",
+        "js/views/tools/file-dashboard/extract.js?v=2",
         "js/views/tools/file-dashboard/analyze.js?v=1",
         "js/views/tools/file-dashboard/render.js?v=1",
         "js/views/tools/file-dashboard/guide.js?v=1",
@@ -285,8 +286,7 @@
   </script>
   <script src="js/lazy.js?v=1"></script>
   <script src="js/firebase-ui.js?v=6"></script>
-  <script src="js/sync-merge.js?v=1"></script>
-  <script src="js/firebase-sync.js?v=37"></script>
+  <script src="js/firebase-sync.js?v=39"></script>
   <script src="js/features/navmode/index.js?v=6"></script>
   <script src="js/components/sidebar.js?v=20"></script>
   <script src="js/components/data-transfer.js?v=4"></script>
@@ -307,11 +307,11 @@
   <!-- ערכת נושא (מסך ההגדרות עצמו — עצל, קבוצה 'settings') -->
   <script src="js/features/theme/index.js?v=1"></script>
   <!-- המרכז היומי: עמוד-מרכז עם לשוניות (אפשרות ב) -->
-  <script src="js/views/hub/index.js?v=3"></script>
+  <script src="js/views/hub/index.js?v=4"></script>
   <!-- חיפוש מהיר Ctrl+K (אחריות עצמאית) -->
   <script src="js/features/palette/index.js?v=1"></script>
   <!-- גיבוי גרסאות אוטומטי (אחריות עצמאית, IndexedDB משלה; כרטיס בהגדרות) -->
-  <script src="js/features/autobackup/index.js?v=2"></script>
+  <script src="js/features/autobackup/index.js?v=3"></script>
   <!-- topic-open = עוזר ניווט משותף + כרטיסי לוח הבקרה (שאר התוספות — עצלות) -->
   <script src="js/components/topic-open.js?v=2"></script>
   <script src="js/features/onthisday/index.js?v=1"></script>
@@ -333,9 +333,8 @@
         .then(function (ok) {
           // Once initial cloud data has merged in, re-render the current view so
           // data synced from another device shows without navigating away.
-          // Skip if the user is actively typing in the notebook editor.
-          var editing = document.activeElement && document.activeElement.closest && document.activeElement.closest('.nb-editor');
-          if (ok && !editing) App.render();
+          // onCloudUpdate (not render) waits while the user is typing or clicking, on every screen.
+          if (ok) App.onCloudUpdate();
         })
         .catch(function (e) { console.warn('Firebase setup error:', e); });
     }

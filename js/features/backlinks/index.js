@@ -28,9 +28,17 @@
   }
 
   function stripHtml(html) {
-    var d = document.createElement('div');
-    d.innerHTML = html || '';
-    return (d.textContent || '').replace(/\s+/g, ' ');
+    // template ולא div: ב-div הדפדפן טוען כל תמונה שבפתק, גם כשהוא לא מוצג. המדיה עצמה יורדת עוד לפני הניתוח.
+    var t = document.createElement('template');
+    t.innerHTML = (html || '').replace(/(src|data-content)="data:[^"]*"/g, '');
+    return (t.content.textContent || '').replace(/\s+/g, ' ');
+  }
+  // הסריקה רצה אחרי כל שמירה ועל כל הפתקים: פתק שלא השתנה לא מנותח שוב
+  var _texts = new Map();   // id → { body, text }
+  function topicText(t) {
+    var c = _texts.get(t.id);
+    if (!c || c.body !== t.body) { c = { body: t.body, text: stripHtml(t.body) }; _texts.set(t.id, c); }
+    return c.text;
   }
 
   // "תו-מילה" לצורך גבולות: אות עברית/לטינית או ספרה. שים לב: \b של JS מבוסס
@@ -59,6 +67,7 @@
   function findBacklinks(topic) {
     var topics = (window.nbTree ? nbTree.getTopics() : Store.get('topics')) || [];
     var explicit = [], mentions = [];
+    if (_texts.size > topics.length) _texts.clear();   // פתקים שנמחקו
     var nameOk = topic.name && topic.name.trim().length >= 2;
     var name = nameOk ? topic.name.trim() : '';
     topics.forEach(function (t) {
@@ -68,7 +77,7 @@
         return;
       }
       if (!nameOk) return;
-      var text = stripHtml(t.body);
+      var text = topicText(t);
       var idx = mentionIndex(text, name);
       if (idx > -1) mentions.push({ t: t, text: text, idx: idx, len: name.length });
     });

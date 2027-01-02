@@ -65,7 +65,10 @@
           ? '✓ נדחס מ-' + Math.round(before / 1024) + 'KB ל-' + Math.round(after / 1024) + 'KB (חיסכון ' + pct + '%) — הורד'
           : '✓ הומר (' + Math.round(after / 1024) + 'KB) — הורד. ל-PDF טקסטואלי דחיסה לא תמיד עוזרת.', 'ok');
       } catch (e) { console.error('[pdf-compress]', e); window.PdfOps.setStatus(status, 'שגיאה: ' + (e && e.message || ''), 'err'); }
-      finally { goBtn.disabled = false; goBtn.textContent = t; }
+      finally {
+        if (pdf) pdf.destroy();   // בלי זה pdf.js מחזיק את כל הקובץ עד רענון
+        goBtn.disabled = false; goBtn.textContent = t;
+      }
     }
 
     return App.el('div', { class: 'card' }, [

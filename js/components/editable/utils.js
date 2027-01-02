@@ -1,14 +1,19 @@
 (function () {
   // Generic editable helpers: debounce + image compression. No DOM-feature coupling.
   const waiting = new Set();   // שמירות שעוד ממתינות להפסקה בהקלדה
-  function debounce(fn, wait = 400) {
-    let t, last;
-    const run = () => { clearTimeout(t); waiting.delete(run); const a = last; last = null; fn(...a); };
+  // keep: רץ כל 4 שנ' של הקלדה בלי הפסקה, עד ש-fn רץ. חייב להיות זול (Store.keepDraft), כי הוא רץ באמצע ההקלדה.
+  function debounce(fn, wait = 400, keep = null) {
+    let t, last, since = 0;
+    const run = () => { clearTimeout(t); waiting.delete(run); since = 0; const a = last; last = null; fn(...a); };
     return (...args) => {
       last = args;
       clearTimeout(t);
       t = setTimeout(run, wait);
       waiting.add(run);
+      if (!keep) return;
+      const now = Date.now();
+      since = since || now;
+      if (now - since >= 4000) { since = now; setTimeout(() => { if (waiting.has(run)) keep(); }, 0); }
     };
   }
   // מריץ עכשיו כל שמירה שממתינה. נקרא ביציאה מהדף (store.js) ולפני ציור מחדש של מסך (app.js, notebook, notes).

@@ -33,6 +33,7 @@
 
   function renderHostView(memberId) {
     return function (pane) {
+      pane.dataset.hubTool = memberId;   // App.shownRoute
       var fn = App._routes[memberId];
       if (fn) fn(pane, undefined);
       else pane.appendChild(el('div', { class: 'empty-state' }, 'הכלי לא נטען.'));

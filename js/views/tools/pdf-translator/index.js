@@ -154,10 +154,11 @@
       return t.trim();
     }
 
+    let pdf;
     try {
       onStatus('progress', 5, 'פותח קובץ PDF…');
       const ab  = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+      pdf = await pdfjsLib.getDocument({ data: ab }).promise;
       const n   = pdf.numPages;
       const results = [];
 
@@ -279,6 +280,7 @@ ${printPages}
         console.error('[PDF Translator]', e);
       }
     } finally {
+      if (pdf) pdf.destroy();   // בלי זה pdf.js מחזיק את כל הקובץ עד רענון
       _tsRunning = false;
     }
   }
