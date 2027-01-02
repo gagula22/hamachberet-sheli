@@ -66,7 +66,7 @@
   הקטוע דרס את המקומי. `_stripBase64Images` + `_hasRealImage` הורחבו לכסות גם קבצים.
   ARCHITECTURE §6. ⚠️ אל תצמצמו בחזרה ל"תמונות בלבד".
 - **בוצע (2.1.2027, v=36):** עדכון חי מהענן לא דורס שינוי מקומי שעוד לא נשלח. ARCHITECTURE §5ג.
-- **⏸️ ממתין לאישור מיזוג (2.1.2027, v=37):** מיזוג משולש ב-`sync-merge.js`, סימוני מחיקה, "עותק מהתנגשות", ו"אבחון ענן" שמשווה תוכן. `pageCount` לא נשלח לבדו. ARCHITECTURE §5ד.
+- **בוצע (2.1.2027, v=37):** מיזוג משולש ב-`sync-merge.js`, סימוני מחיקה, "עותק מהתנגשות", ו"אבחון ענן" שמשווה תוכן. `pageCount` לא נשלח לבדו. ARCHITECTURE §5ד.
 - **⏳ באמצע (7.7.2026): מעבר בקאנד `my-notebook-b5229` → `my-notebook-26ff5`.** העלאות קבצים ל-Storage נחסמות ב-CORS (האתר ב-GitHub Pages; ל-bucket אין כלל למקור `gagula22.github.io`), ו-b5229 לא נגיש בקונסול של המשתמש → מעבר לפרויקט שבבעלותו. **קובץ יחיד לשנות: `firebase-config.js`.** צ'ק-ליסט מלא + מצב + כללים + CORS: **`MIGRATION-b5229-to-26ff5.md`**. ARCHITECTURE §5א. ⚠️ אל תחליף קונפיג לפני ש-26ff5 מוקם מלא + הגיבוי ירד.
 - **משימות פתוחות:**
   - [x] מחוון "נשמר" כוזב — כפתור 💾 עכשiv קורא `verifyCloud` (אימות-שרת) לפני "נשמר בענן" (`8840664`, P-11/editor.js v=51)
@@ -79,7 +79,7 @@
 ### P-04 · גיבוי והעברת נתונים
 - **בבעלות:** `js/components/data-transfer.js` (`window.DataBackup`), `js/features/autobackup/` (`window.AutoBackup`)
 - **מהות:** ייצוא/ייבוא/הדבקת JSON; צילום יומי ל-IndexedDB `hamachberet-backups` (14 אחרונים) + שחזור בטוח.
-- **סטטוס:** ✅ יציב. ⏸️ ממתין לאישור מיזוג: טקסט שנכתב אחרי הגיבוי נשמר כעותק בייבוא ובשחזור (ARCHITECTURE §5ד)
+- **סטטוס:** ✅ יציב. טקסט שנכתב אחרי הגיבוי נשמר כעותק בייבוא ובשחזור (ARCHITECTURE §5ד)
 
 ### P-05 · עיצוב גלובלי וערכות נושא
 - **בבעלות:** `css/tokens.css`, `css/layout.css`, `css/components.css`, `js/features/theme/` (`window.Theme`), `css/features/theme-dark.css`
