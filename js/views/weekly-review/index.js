@@ -282,7 +282,7 @@
               expanded ? '⤡ צמצם' : '🔍 הגדל'),
             el('button', { class: 'wr-mini-btn', onClick: function () { _editing = k; _expanded[k] = false; drawArchive(); } }, '✏️ עריכה')
           ]);
-          var block2 = el('div', { class: 'wr-week' + (isCur ? ' current' : '') }, [
+          var block2 = el('div', { class: 'wr-week' + (isCur ? ' current' : ''), 'data-week': k }, [
             el('div', { class: 'wr-week-head' }, [el('div', { class: 'wr-week-title' }, title), actions])
           ]);
 
@@ -333,5 +333,7 @@
     build();
   }
 
+  // פתיחת הארכיון על שבוע מסוים, פרוס. נקרא לפני המעבר למסך (חיפוש)
+  window.WeeklyReviewView = { show: function (k) { _query = ''; _fieldFilter = 'all'; _expanded[k] = true; } };
   if (window.App && App.register) App.register('weekly-review', renderView);
 })();
