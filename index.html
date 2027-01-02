@@ -128,7 +128,7 @@
     <script src="js/store-schema.js?v=4"></script>
   <script src="js/firebase-config.js?v=18"></script>
   <script src="js/store.js?v=22"></script>
-  <script src="js/app.js?v=40"></script>
+  <script src="js/app.js?v=41"></script>
   <!-- טעינה לפי לחיצה (P-01, 15.12.2026): כל עמוד שאינו לוח הבקרה נטען רק בכניסה הראשונה אליו.
        קובץ של עמוד עצל = שורה בקבוצה שלו כאן (לא תגית <script>). שינוי בקובץ = הקפצת ?v= כאן. מנגנון: js/lazy.js.
        deps = קבוצות שנטענות לפני. LAZY_ROUTES = איזה עמוד (#/id) צריך איזו קבוצה. -->
@@ -307,7 +307,7 @@
   <!-- ערכת נושא (מסך ההגדרות עצמו — עצל, קבוצה 'settings') -->
   <script src="js/features/theme/index.js?v=1"></script>
   <!-- המרכז היומי: עמוד-מרכז עם לשוניות (אפשרות ב) -->
-  <script src="js/views/hub/index.js?v=3"></script>
+  <script src="js/views/hub/index.js?v=4"></script>
   <!-- חיפוש מהיר Ctrl+K (אחריות עצמאית) -->
   <script src="js/features/palette/index.js?v=1"></script>
   <!-- גיבוי גרסאות אוטומטי (אחריות עצמאית, IndexedDB משלה; כרטיס בהגדרות) -->
@@ -333,9 +333,8 @@
         .then(function (ok) {
           // Once initial cloud data has merged in, re-render the current view so
           // data synced from another device shows without navigating away.
-          // Skip if the user is actively typing in the notebook editor.
-          var editing = document.activeElement && document.activeElement.closest && document.activeElement.closest('.nb-editor');
-          if (ok && !editing) App.render();
+          // onCloudUpdate (not render) waits while the user is typing or clicking, on every screen.
+          if (ok) App.onCloudUpdate();
         })
         .catch(function (e) { console.warn('Firebase setup error:', e); });
     }
