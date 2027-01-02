@@ -401,11 +401,11 @@
     var range = (opts.pages && opts.pages.length) ? opts.pages.slice() : null;
     if (!range) { range = []; for (var k = 1; k <= total; k++) range.push(k); }
 
-    var tb = tessBase();
-    var worker = await Tesseract.createWorker('eng', 1, { workerPath: tb + 'worker.min.js', corePath: tb, langPath: tb });
-
+    var tb = tessBase(), worker = null;
     var outPages = [], translatedCount = 0;
     try {
+      worker = await Tesseract.createWorker('eng', 1, { workerPath: tb + 'worker.min.js', corePath: tb, langPath: tb });
+
       for (var idx = 0; idx < range.length; idx++) {
         if (cancelled()) throw new Error('CANCELLED');
         var pageNo = range[idx];
@@ -457,7 +457,8 @@
         total: total
       };
     } finally {
-      try { await worker.terminate(); } catch (e) {}
+      pdf.destroy();   // בלי זה pdf.js מחזיק את כל הספר עד רענון
+      try { if (worker) await worker.terminate(); } catch (e) {}
     }
   }
 
