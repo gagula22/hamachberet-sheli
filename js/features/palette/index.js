@@ -5,7 +5,7 @@
   // Ctrl/Cmd+K מכל מקום (כולל בתוך העורך — הוא לא מיירט K), או '/' מחוץ
   // לשדות קלט. ממזג שלושה מקורות, כולם קריאה בלבד:
   //   • ניווט — window.App.sections (הרשימה החיה, בלי שכפול)
-  //   • תוכן אישי — window.AsstEngine.searchContent (מנוע הבוט הקיים)
+  //   • תוכן אישי — window.SiteSearch (search.js). אין אף התאמה ⇒ אותו חיפוש בלי תחיליות וסיומות
   //   • פעולות מהירות — משימה/הערה חדשה, החלפת ערכת נושא
   // מקלדת מלאה: חצים, Enter, Esc. אם מודול חסר — מדלגים עליו בשקט.
   // ─────────────────────────────────────────────────────────────────────────
@@ -16,6 +16,7 @@
   let _items = [];       // הפריטים המוצגים כרגע
   let _sel = 0;
   let _debT = null;
+  const PER_GROUP = 6;   // כמה תוצאות מכל סוג. הכותרת אומרת כמה יש בסך הכול
 
   // ── מקורות ────────────────────────────────────────────────────────────────
   function navItems(q) {
@@ -57,18 +58,19 @@
   }
 
   function contentItems(q) {
-    if (!q.trim() || !(window.AsstEngine && AsstEngine.searchContent)) return [];
-    let res = [];
-    try { res = AsstEngine.searchContent(q, 6) || []; } catch (e) {}
-    return res.map(r => ({
-      icon: r.icon || '🔎', title: r.title, sub: r.sub || 'מהתוכן שלך', group: 'התוכן שלך',
-      run: () => {
-        if (r.open && r.open.k) { try { sessionStorage.setItem(r.open.k, r.open.id); } catch (e) {} }
-        if (r.route) location.hash = r.route;
-      }
+    if (!q.trim()) return [];
+    const S = window.SiteSearch;
+    if (!S) return [];
+    let hits = S.find(q), near = '';
+    if (!hits.length) { q = S.stems(q); hits = S.find(q); near = 'דומה: '; }
+    const count = {};
+    hits.forEach(h => { count[h.type] = (count[h.type] || 0) + 1; });
+    const shown = {};
+    return hits.filter(h => (shown[h.type] = (shown[h.type] || 0) + 1) <= PER_GROUP).map(h => ({
+      icon: h.icon, title: h.title, sub: [h.path, h.text && S.snippet(h.text, q)].filter(Boolean).join(' · '), mark: q,
+      group: near + h.type + (count[h.type] > PER_GROUP ? ` (${PER_GROUP} מתוך ${count[h.type]})` : ''), run: h.open
     }));
   }
-
   function collect(q) {
     const nav = navItems(q), acts = actionItems(q), content = contentItems(q);
     // בלי שאילתה: ניווט ופעולות בלבד; עם שאילתה: התוכן קודם
@@ -76,6 +78,35 @@
   }
 
   // ── רינדור ────────────────────────────────────────────────────────────────
+  function marked(s, q) {
+    return q && window.SiteSearch ? SiteSearch.parts(s, q).map(p => p.hit ? el('mark', {}, p.t) : p.t) : s;
+  }
+
+  // בחיפוש הראשון הטקסט של הפתקים עוד בהכנה. התוצאות מוצגות פעם אחת, כשהכול מוכן, כדי שהרשימה לא תזוז מתחת ללחיצה.
+  let _ready = true, _enter = false;
+  function update() {
+    clearTimeout(_debT);
+    _debT = null;
+    const q = _input.value;
+    _enter = false;
+    if (!q.trim() || !window.SiteSearch) { _ready = true; renderList(q); return; }
+    _ready = false;
+    SiteSearch.prepare(() => {
+      if (_input.value !== q || !isOpen()) return;
+      _ready = true;
+      renderList(q);
+      if (_enter) activate(0);
+    });
+    if (_ready) return;
+    _items = [];
+    _list.innerHTML = '';
+    _list.appendChild(el('div', { class: 'plt-none' }, 'מחפש…'));
+  }
+  function enter() {
+    if (_debT) update();                  // Enter מיד אחרי ההקלדה: הרשימה שעל המסך עוד של החיפוש הקודם
+    if (_ready) activate(_sel); else _enter = true;
+  }
+
   function renderList(q) {
     _items = collect(q);
     _sel = 0;
@@ -98,8 +129,8 @@
       }, [
         el('span', { class: 'plt-icon' }, it.icon),
         el('span', { class: 'plt-body' }, [
-          el('span', { class: 'plt-title' }, it.title),
-          it.sub ? el('span', { class: 'plt-sub' }, it.sub) : null
+          el('span', { class: 'plt-title' }, marked(it.title, it.mark)),
+          it.sub ? el('span', { class: 'plt-sub' }, marked(it.sub, it.mark)) : null
         ])
       ]);
       _list.appendChild(row);
@@ -127,12 +158,12 @@
       class: 'plt-input', type: 'text', placeholder: 'חפש מסך, תוכן או פעולה…',
       onInput: () => {
         clearTimeout(_debT);
-        _debT = setTimeout(() => renderList(_input.value), 120);
+        _debT = setTimeout(update, 120);
       },
       onKeydown: (e) => {
         if (e.key === 'ArrowDown') { e.preventDefault(); select(_sel + 1); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); select(_sel - 1); }
-        else if (e.key === 'Enter') { e.preventDefault(); activate(_sel); }
+        else if (e.key === 'Enter') { e.preventDefault(); enter(); }
       }
     });
     _list = el('div', { class: 'plt-list' });
@@ -145,14 +176,18 @@
     document.body.appendChild(_overlay);
   }
 
-  function open() {
+  // text: מה שכבר הוקלד בתיבת החיפוש שלמעלה. הפוקוס מיידי, אחרת האייפון לא פותח מקלדת.
+  function open(text) {
     if (!_overlay) build();
     _overlay.style.display = 'flex';
-    _input.value = '';
-    renderList('');
-    setTimeout(() => _input.focus(), 30);
+    _input.value = typeof text === 'string' ? text : '';
+    _input.focus();
+    update();
   }
   function close() {
+    clearTimeout(_debT);
+    _debT = null;
+    _enter = false;
     if (_overlay) _overlay.style.display = 'none';
   }
   function isOpen() { return !!(_overlay && _overlay.style.display !== 'none'); }
