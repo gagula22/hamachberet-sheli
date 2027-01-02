@@ -24,12 +24,8 @@
     if (!str) return [];
     return String(str).split(/\s+/).map(normWord).filter(function (t) { return t.length >= 2; });
   }
-  function stripHtml(html) {
-    if (!html) return '';
-    var d = document.createElement('div');
-    d.innerHTML = html;
-    return (d.textContent || '').replace(/\s+/g, ' ').trim();
-  }
+  // הטקסט הנקי מגיע מ-SiteSearch: שמור לכל פתק, ובלי לטעון את התמונות שבו
+  function bodyText(x) { return window.SiteSearch ? SiteSearch.textOf(x) : ''; }
   function snippet(s, n) { s = s || ''; return s.length > (n || 90) ? s.slice(0, n || 90) + '…' : s; }
   // הטיות עבריות (סריקה/סריקת, ייצוא/לייצא…): תחילית משותפת של 4+ אותיות נחשבת התאמה
   function sharesPrefix(a, b) {
@@ -46,10 +42,10 @@
   function buildDocs() {
     var docs = [];
     (Store.get('notes') || []).forEach(function (n) {
-      docs.push({ kind: 'note', icon: '📝', title: n.title || '(הערה ללא כותרת)', body: stripHtml(n.body), route: '#/notes', open: { k: 'openNoteId', id: n.id }, date: n.updatedAt });
+      docs.push({ kind: 'note', icon: '📝', title: n.title || '(הערה ללא כותרת)', body: bodyText(n), route: '#/notes', open: { k: 'openNoteId', id: n.id }, date: n.updatedAt });
     });
     (Store.get('topics') || []).forEach(function (t) {
-      docs.push({ kind: 'topic', icon: '📓', title: t.name || '(נושא)', body: stripHtml(t.body), route: '#/notebook' });
+      docs.push({ kind: 'topic', icon: '📓', title: t.name || '(נושא)', body: bodyText(t), route: '#/notebook', topic: { id: t.id, name: t.name } });
     });
     (Store.get('todos') || []).forEach(function (t) {
       docs.push({ kind: 'todo', icon: t.done ? '☑️' : '✅', title: t.text || '', body: '', route: '#/todos', meta: t.done ? 'בוצעה' : 'פתוחה' });
@@ -98,8 +94,16 @@
       .slice(0, limit || 6)
       .map(function (x) {
         var d = x.doc;
-        return { icon: d.icon, title: d.title || '(ללא כותרת)', sub: d.meta || snippet(d.body), route: d.route, open: d.open };
+        return { icon: d.icon, title: d.title || '(ללא כותרת)', sub: d.meta || snippet(d.body), route: d.route, open: d.open, topic: d.topic };
       });
+  }
+
+  // פתיחת תוצאה: בדיוק הפתק או ההערה שנמצאו, לא רק המסך שלהם
+  function openResult(r) {
+    if (r.topic && window.TopicOpen) { TopicOpen.open(r.topic.id, r.topic.name); return; }
+    if (r.open && r.open.k) { try { sessionStorage.setItem(r.open.k, r.open.id); } catch (e) {} }
+    if (!r.route) return;
+    if (location.hash === r.route) App.render(); else location.hash = r.route;
   }
 
   // ── ידע-עזרה ─────────────────────────────────────────────────────────────
@@ -287,5 +291,5 @@
     return { kind: 'none', text: 'לא מצאתי תשובה מדויקת. נסה מילות-מפתח כמו: משימות, הוצאות, מחברת, ייצוא, הרגלים, מטרות, תרגום, תמלול — או שאל "מה יש באתר" לסקירה מלאה.', results: [] };
   }
 
-  window.AsstEngine = { tokenize: tokenize, index: index, searchContent: searchContent, searchHelp: searchHelp, computed: computed, answer: answer };
+  window.AsstEngine = { openResult: openResult, tokenize: tokenize, index: index, searchContent: searchContent, searchHelp: searchHelp, computed: computed, answer: answer };
 })();

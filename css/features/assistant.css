@@ -131,3 +131,7 @@
   .asst-fab { bottom: 78px; inset-inline-start: 16px; }
   .asst-panel { bottom: 142px; inset-inline-start: 16px; height: calc(100vh - 200px); }
 }
+@media (max-width: 768px) {
+  .asst-fab { width: 44px; height: 44px; font-size: 20px; line-height: 44px; }
+  .asst-fab.asst-fab-top { position: static; flex: none; box-shadow: var(--shadow-sm); }
+}
