@@ -710,6 +710,66 @@ def _(c):
         c.problems.append(f"{got}")
 
 
+# --- delete with "undo" (js/components/undo-delete.js), in the lists that have it ---
+def undo_case(key, steps, left=("n1", "n2", "n3"), other=None):
+    """steps run on A: ("del", id), ("undo",), ("wait", s), ("offline", bool), ("refresh",), and B..: ("B", "close"/"offline"/"online"/"open"/"done")"""
+    def f(c):
+        pg = c.A.page
+        pg.evaluate("""k => Store.set(k, ['n1', 'n2', 'n3'].map(id => ({ id, text: id, note: id, type: 'exp', amount: 5, category: 'career', date: Store.todayKey(), done: false })))""", key)
+        c.A.wait(1.8)
+        c.B.start(wait=2)
+        pg.evaluate("Lazy.load('life')")
+        for s in steps:
+            if s[0] == "del":
+                pg.evaluate("([k, id]) => UndoDelete.remove(k, id, { one: 'x', many: 'x' })", [key, s[1]])
+            elif s[0] == "undo":
+                pg.locator(".toast.show button").click(timeout=3000)
+            elif s[0] == "wait":
+                c.A.wait(s[1])
+            elif s[0] == "offline":
+                c.A.offline(s[1])
+            elif s[0] == "refresh":
+                c.A.start(wait=3)
+            elif s[1] == "close":
+                c.B.page.close()
+            elif s[1] == "open":
+                c.B.start(wait=3)
+            elif s[1] == "done":
+                c.B.page.evaluate("k => Store.set(k, Store.get(k).map(x => x.id === 'n2' ? { ...x, done: true } : x))", key)
+            else:
+                c.B.offline(s[1] == "offline")
+        c.A.wait(4)
+        for again in (False, True):          # and the same after both devices load again
+            if again:
+                c.A.start(wait=3)
+                c.B.start(wait=3)
+            places = {"A": [x["id"] for x in c.A.page.evaluate("k => Store.get(k)", key)],
+                      "B": [x["id"] for x in c.B.page.evaluate("k => Store.get(k)", key)],
+                      "cloud": list(c.site.cloud(c.uid, key))}
+            for where, got in places.items():
+                if sorted(got) != sorted(left):
+                    c.problems.append(f"{'after a refresh' if again else 'end'}: {where} holds {sorted(got)}, expected {sorted(left)}")
+    return f
+
+
+D2, UNDO = ("del", "n2"), ("undo",)
+for _key, _all in (("todos", True), ("goals", False), ("transactions", False)):
+    for _main, _title, _steps, _left in (
+            (1, "undone before the delete was sent", [D2, ("wait", .1), UNDO], None),
+            (1, "undone after the delete reached the other device", [D2, ("wait", 3), UNDO], None),
+            (1, "undone, then refreshed at once", [D2, ("wait", 2), UNDO, ("wait", .05), ("refresh",)], None),
+            (1, "undone and deleted again: does not come back", [D2, ("wait", 2), UNDO, ("wait", 2), D2], ("n1", "n3")),
+            (0, "deleted and undone offline", [("offline", True), D2, ("wait", 1.5), UNDO, ("wait", 1), ("offline", False), ("wait", 9)], None),
+            (0, "deleted online, undone offline", [D2, ("wait", 2.5), ("offline", True), UNDO, ("wait", 1), ("offline", False), ("wait", 9)], None),
+            (0, "undone while the other device is closed", [("B", "close"), D2, ("wait", 2), UNDO, ("wait", 2), ("B", "open")], None),
+            (0, "undone while the other device is offline", [("B", "offline"), D2, ("wait", 2), UNDO, ("wait", 2), ("B", "online"), ("wait", 9)], None),
+            (0, "deleted while the other device is closed, not undone: does not come back", [("B", "close"), D2, ("wait", 2), ("B", "open")], ("n1", "n3")),
+            (0, "changed on the other device while deleted and undone here", [("B", "offline"), ("B", "done"), D2, ("wait", 2), UNDO, ("wait", 1), ("B", "online"), ("wait", 9)], None),
+            (0, "two deleted, one undo", [D2, ("wait", 1.5), ("del", "n3"), ("wait", 1.5), UNDO], None)):
+        if _main or _all:
+            case(f"{_key}: {_title}")(undo_case(_key, _steps, _left or ("n1", "n2", "n3")))
+
+
 def worker(site, jobs, lock, out):
     with sync_playwright() as p:
         b = p.chromium.launch()
