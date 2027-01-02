@@ -5,14 +5,14 @@
 
 ## מה זה
 פיצ'ר באתר "המחברת שלי" (https://gagula22.github.io/hamachberet-sheli/#/dashboard), כרטיס "📧 סיכום מיילים" בלוח הבקרה.
-לחיצה: בוחרים טווח (24 שעות / 7 ימים / 30 יום / מספר ימים), האתר סורק את Gmail ישירות מהדפדפן (בלי Claude), מציג סיכום, ושולח אותו במייל אל gagula22@gmail.com. אפשר להעביר ספאם לפח.
+לחיצה: בוחרים טווח (24 שעות / 7 ימים / 30 יום / מספר ימים), האתר סורק את Gmail ישירות מהדפדפן (בלי Claude), מציג סיכום, ושולח אותו במייל אל החשבון של משה. אפשר להעביר ספאם לפח.
 
 ## פרטי חיבור (לא סודיים)
 - **Google OAuth Client ID:** `360506076697-4clpne30mkl4rj3s6q2qtej29mban19q.apps.googleusercontent.com`
 - נשמר בקוד כ-`DEFAULT_CLIENT_ID` ב-`js/features/emailsummary/index.js`, ולכן אין צורך להדביק אותו. הכפתור "החלף Client ID" רק מוחק דריסה מקומית ב-localStorage, והקוד חוזר לברירת המחדל.
 - Client ID הוא מזהה ציבורי. **אין שום סוד (Client Secret, טוקן) בקוד או בקבצים**. הטוקן נשמר בזיכרון הדף בלבד.
 - Scopes: `gmail.modify` (קריאה והעברה לפח) ו-`gmail.send` (שליחה לעצמו בלבד).
-- אפליקציית ה-OAuth במצב **Testing**: המשתמש gagula22@gmail.com רשום כ-Test user, ה-origin `https://gagula22.github.io` רשום. ההרשאה פגה כל 7 ימים, ואז מתחברים שוב. Google מציג "לא אימתה את האפליקציה": לוחצים "המשך".
+- אפליקציית ה-OAuth במצב **Testing**: החשבון של משה רשום כ-Test user, ה-origin `https://gagula22.github.io` רשום. ההרשאה פגה כל 7 ימים, ואז מתחברים שוב. Google מציג "לא אימתה את האפליקציה": לוחצים "המשך".
 
 ## קבצים
 - `js/features/emailsummary/index.js`: כל הלוגיקה (התחברות, שליפה, סיווג, מייל, ממשק, מחיקה). נרשם ל-`window.DASHBOARD_WIDGETS`.
@@ -28,7 +28,7 @@
 6. בדף: טבלה ראשית, חלונית לכל שורה, טבלת ספאם עם תיבות סימון, "הכל: העבר לפח" / "המסומנים: העבר לפח", אישור, ואז הכפתור הופך ל"אושר: N שיחות הועברו לפח".
 
 ## כללי ברזל (בקשות המשתמש)
-- שליחה רק אל gagula22@gmail.com.
+- שליחה רק אל החשבון של משה.
 - **העברה לפח בלבד, לעולם לא מחיקה לצמיתות.** רק אחרי אישור מפורש בדף.
 - הקטגוריות שנבחרו: התראות בנק ומסחר (MEXC, TradingView, בנקים, כרטיסים), הזמנות ומשלוחים, התראות עבודה (LinkedIn, Indeed, Jobnet, Google Alerts), ניוזלטרים מקצועיים של טריידינג (Glassnode, Rekt Capital, Wyckoff Analytics, Hebrex, CryptoJungle).
 - **עדכונים (לא ספאם):** Ogen-fin, FFA/CryptoCrew, LinkedIn (צפיות בפרופיל והתראות), Tumblr, CoinGecko, Binance/OKX/MEXC (עדכוני מידע).
