@@ -375,7 +375,7 @@
 ### P-93 · סיכום מיילים (Gmail)
 - **בבעלות:** `js/features/emailsummary/index.js`, `css/features/emailsummary.css` (namespace `window.EmailSummary`, כרטיס ב-`DASHBOARD_WIDGETS`).
 - **נקודות מגע:** index.html (link+script בלבד). אין Store ואין Firebase. נשמר רק `localStorage['emailSummary.clientId']`.
-- **זהירות:** שליחה רק ל-gagula22@gmail.com; מחיקה = trash בלבד ורק אחרי אישור כפול בכרטיס; הכללים ב-`classify` זהים לסקיל gmail-topic-summary. הטוקן לא נשמר.
+- **זהירות:** שליחה רק אל החשבון של משה; מחיקה = trash בלבד ורק אחרי אישור כפול בכרטיס; הכללים ב-`classify` זהים לסקיל gmail-topic-summary. הטוקן לא נשמר.
 - **משימות פתוחות:** בדיקה חיה מול Gmail אחרי יצירת Client ID; כוונון כללים.
 
 ### P-94 · קישור לגרפי ביטקוין (btc-charts)
