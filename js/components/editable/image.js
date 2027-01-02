@@ -170,6 +170,8 @@
   function clampFigToEditor(fig, editor) {
     if (!window.ResizeObserver) return;
     new ResizeObserver(() => {
+      // בטלפון ה-CSS מתאים את התצוגה. רוחב שנכתב כאן היה נשמר בפתק ומקטין את התמונה גם במחשב
+      if (window.ImageViewer.isPhone()) return;
       const ew = editorContentWidth(editor);
       const cap = Math.min(ew > 0 ? ew : A4_PRINT_W, A4_PRINT_W);
       if (cap > 0 && fig.offsetWidth > cap) {

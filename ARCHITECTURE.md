@@ -41,6 +41,7 @@
 │   │   ├── html-to-pdf.js           ⭐ מנוע משותף: HTML → קובץ PDF אמיתי (רינדור html2canvas + עימוד לפי בלוקים) → window.HtmlToPdf
 │   │   └── editable/                רכיב עריכה משותף (מחברת + הערות)
 │   │       ├── utils.js             debounce, flushPending, compressImage            → window.EditableUtils
+│   │       ├── viewer.js            הגדלת תמונה במסך מלא בטלפון (§5ה)           → window.ImageViewer
 │   │       ├── image.js             ⭐ תמונות/צילומי-מסך: הדבקה, הוספה, figures, גרירה, snap
 │   │       │                                                            → window.EditableImage
 │   │       └── index.js             מרכיב את הממשק הציבורי              → window.Editable
@@ -311,6 +312,13 @@
 - ⚠️ קריאה אמינה ברשת שחוסמת את ערוץ ה-Listen היא טרנזקציה, לא `get({source:'server'})`.
 - **ביטול מחיקה** (`js/components/undo-delete.js`, `UndoDelete.remove(key, id, {one, many})`): מוחק מיד, ומציג "ביטול" ל-6 שנ'. הפריט חוזר למקומו עם `updatedAt` חדש, כדי שהמיזוג לא ימחק אותו שוב.
 **בדיקה:** `.claude/skills/verify/sync_devices.py` (55 עד 73: ביטול מחיקה), `sync_check.py`.
+
+## 5ה. תמונות בטלפון: תצוגה בלבד (P-12, 2.1.2027) — `editable/viewer.js`
+- **התאמה לרוחב ב-CSS בלבד.** הגודל השמור בפתק נשאר כמו במחשב. ⚠️ קוד שרץ לבד (ResizeObserver, טעינה) לא כותב `style.width` בטלפון: בודקים `ImageViewer.isPhone()`, כי הרוחב היה נשמר ומסתנכרן למחשב.
+- **כפתור "הגדלה" הוא `::before`**, לא אלמנט: כל אלמנט בתוך העורך נשמר בפתק. `viewer.js` מזהה את הלחיצה לפי המיקום.
+- ⚠️ הלחיצה נעצרת ב-capture לפני העורך, כי `mouseup` בעורך תמונות שומר את הפתק.
+- תנאי "טלפון" כתוב גם ב-`viewer.js` (`PHONE`) וגם ב-`components.css`. משנים יחד.
+- **בדיקה:** `.claude/skills/verify/phone_images.py`.
 
 ## 6. ייצוא מסמכים — פרטי מימוש (`notebook/export.js`, `window.nbExport`)
 
