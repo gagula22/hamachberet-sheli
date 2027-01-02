@@ -285,6 +285,8 @@
 3. **טעינה:** היומן ממוזג מעל IDB לפני ש-`Store.ready()` נפתר (ולכן לפני המיזוג מהענן), ונמחק רק אחרי `tx.oncomplete`.
 4. **ציור מחדש** (`App.render`, `nbCore.rerender`) מריץ קודם `flushPending`, כדי שהמסך לא ייבנה מגרסה ישנה.
 5. **עדכון מהענן:** ברשימות לפי §5ד. ב-data/main, כל עוד יש שינוי שלא נשלח (`unsent`) ממזגים ולא מחליפים.
+6. **הקלדה בלי הפסקה:** כל 4 שנ' `debounce(fn, wait, keep)` מריץ את `keep` ⇒ `Store.keepDraft` ⇒ יומן נפרד (`…draft`) עם הפתק הפתוח בלבד, נגד קריסה של הדף.
+   נמחק כשהפתק נשמר כרגיל. ⚠️ לא להחליף בשמירה מלאה: במחברת של 73MB במעבד איטי היא תוקעת את ההקלדה לכ-4 שניות.
 
 **כללים:** שמירה מושהית רק דרך `Editable.debounce` · `onsuccess` של IndexedDB אינו "נשמר", רק `oncomplete` · `updatedAt` חייב לגדול בכל עריכה ·
 לא לשמור את העורך ביציאה בלי שהוקלד בו משהו. **בדיקה:** `.claude/skills/verify/fast_refresh.py`.
@@ -511,6 +513,8 @@ Web Speech he-IL; טקסט סופי דרך `execCommand('insertText')` → שמ�
 `Store.get()` ל-IndexedDB משלו (`hamachberet-backups`), שמירת 14; שחזור = צילום-בטיחות ←
 `Store.importJSON(File)` (המסלול המוכח של data-transfer) ← reload. UI = כרטיס ב-SETTINGS_CARDS
 (תלות רכה — הגיבוי רץ גם בלי מסך ההגדרות).
+⚠️ כל צילום הוא עותק מלא של המחברת: קוראים תאריכים (`getKeys`) או צילום אחד (`getOne`), לא את כולם. שעה וגודל לכרטיס
+שמורים ב-localStorage (`mahberet.backupInfo`).
 
 ---
 
@@ -527,6 +531,7 @@ Web Speech he-IL; טקסט סופי דרך `execCommand('insertText')` → שמ�
   (`mentionIndex`, גבולות עבריים ידניים כי `\b` של JS לא כולל עברית; מותרת קידומת עברית
   בודדת כמו ב/ל/ה) — מסנן אזכורי-שווא של אמצע-מילה; כל אזכור מציג **קטע-הקשר עם המילה
   מודגשת** (`<mark>`), בנוי מ-textNodes (בלי innerHTML — בטוח מהזרקה).
+  הסריקה רצה אחרי כל שמירה: `topicText` מנתח ב-`<template>` בלי המדיה, וזוכר פתקים שלא השתנו.
 - **מפת קשרים** `js/views/graph/` (view `graph`) — SVG ידני: פריסת-כוחות, צמתים=נושאים,
   קשתות=ויקי+היררכיה, זום/הזזה דרך viewBox, לחיצה → TopicOpen.
 - **"ביום הזה לפני…"** `js/features/onthisday/` — כרטיס DASHBOARD_WIDGETS: מצב רוח/הערות/נושאים
@@ -781,6 +786,11 @@ canvas דרך `ctx.direction='rtl'` + `textAlign='right'` — **בלי** היפ�
    (פתק עתיר-תמונות גדל בגובה תוך-כדי decode — scrollTo יחיד נחתך) שנעצרים ברגע שהמשתמש גולל.
    **כלל-מניעה:** כל שינוי CSS שמזיז את ציר-הגלילה של המחברת (overflow/height על
    `.nb-editor-col`/`.nb-layout`) חייב בדיקת זיכרון-גלילה — זה בדיוק מה ששבר את התיקון הקודם.
+8. **ציור מחדש בגלל הענן (app.js, 2.1.2027):** `onCloudUpdate` ⇒ `redraw()` ⇒ `render()`.
+   - נדחה כל עוד שדה בפוקוס **או העכבר לחוץ** (`_pressing`): היציאה מהעורך קורית ב-mousedown, וציור באותו רגע מחק את הכפתור שנלחץ.
+   - שדה שנערך ועוד לא נשמר: `takeDrafts`/`putDrafts` מחזירים אותו אם המסך החדש מציג בו את הערך שלפני העריכה.
+   - `NO_CLOUD_ROUTES`: מסכים שלא מציגים נתונים מהענן, ולא נבנים מחדש. בעמוד-מרכז הכלי המוצג מזוהה לפי `data-hub-tool`.
+   - firebase-sync קורא ל-`Store._fromCloud` רק על מפתח שתוכנו השתנה. **בדיקה:** `redraw_check.py`.
 
 ## 16. סטודיו מסמכים (`js/views/tools/doc-studio/`, view `docstudio`) — יולי 2026
 
