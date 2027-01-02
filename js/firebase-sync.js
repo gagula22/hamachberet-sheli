@@ -26,23 +26,44 @@
     }
   })();
 
-  // lastPushed: the exact value last successfully written to Firestore per key.
-  // Used to diff before every write so unchanged data is never re-sent.
+  // lastPushed: the exact value last successfully written to data/main per key (main-doc keys only).
   const lastPushed = {};
-  // lastSeen: הרשימה האחרונה שהגיעה מהענן לכל אוסף — כדי לדעת מה השתנה כאן ומה השתנה שם.
-  const lastSeen = {};
-  const byId = list => new Map((list || []).filter(i => i && i.id != null).map(i => [String(i.id), i]));
-  const stamp = i => i.updatedAt || i.createdAt || 0;
-  // האם מיותר (או מזיק) לכתוב את הפריט: הענן כבר מחזיק אותו, או גרסה חדשה ממנו
-  const cloudIsAhead = (c, item) => !!c && (stamp(c) > stamp(item) || sameItem(c, item));
-  // השוואה לפי תוכן בלי JSON.stringify: פתק עם תמונות הוא מאות KB, וההשוואה רצה על כל הפתקים בכל שליחה ובכל עדכון
-  function sameItem(a, b) {
-    if (a === b) return true;
-    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-    for (const k in a) if (!sameItem(a[k], b[k])) return false;
-    for (const k in b) if (a[k] === undefined && b[k] !== undefined) return false;
-    return true;
+
+  // ── רשימות (topics + כל תת-אוסף) ──────────────────────────────────────────
+  // ההחלטה מה נכנס, מה נשלח ומה נשמר כעותק נמצאת ב-sync-merge.js (חישוב טהור). כאן רק קוראים ושולחים.
+  const M = window.SyncMerge;
+  const LIST_KEYS = ['topics', ...SUBCOL_KEYS];
+  const base = {};         // key → Map(id → הגרסה האחרונה שראינו בענן). חסר = עוד לא הייתה תשובה
+  const live = {};         // key → המאזין מחובר לשרת עכשיו
+  const flying = {};       // key → Map(id → מה שנשלח ועוד לא אושר; null = מחיקה)
+  const known = {};        // key → Map(id → Set של גרסאות שכבר נשלחו או נראו כאן)
+  const foreignBody = {};  // key → Map(id → גוף שהגיע ממכשיר אחר), עבור עורך פתוח
+  LIST_KEYS.forEach(k => { flying[k] = new Map(); known[k] = new Map(); foreignBody[k] = new Map(); });
+
+  function remember(key, x) {
+    const id = String(x.id);
+    let set = known[key].get(id);
+    if (!set) known[key].set(id, set = new Set());
+    set.add(M.printOf(x));
+    if (set.size > 60) set.delete(set.values().next().value);
   }
+
+  // סימוני מחיקה: נכתבים ל-localStorage מיד (סינכרוני), כדי שרענון באותה שנייה לא יחזיר את הפתק.
+  // נמחקים רק כשהשרת אישר את המחיקה. בלי סימון כזה לא מוחקים מהענן כלום.
+  const TOMBS = 'mahberet.deleted';
+  let tombs = {};
+  function loadTombs() { try { tombs = JSON.parse(localStorage.getItem(TOMBS) || '{}') || {}; } catch { tombs = {}; } }
+  function changeTombs(fn) {
+    loadTombs();                       // לשונית אחרת אולי הוסיפה
+    fn(key => tombs[key] = tombs[key] || {});
+    Object.keys(tombs).forEach(k => { if (!Object.keys(tombs[k]).length) delete tombs[k]; });
+    try {
+      if (Object.keys(tombs).length) localStorage.setItem(TOMBS, JSON.stringify(tombs));
+      else localStorage.removeItem(TOMBS);
+    } catch {}
+  }
+  function clearTombs(key, ids) { if (ids.length) changeTombs(of => ids.forEach(id => { delete of(key)[id]; })); }
+  loadTombs();
 
   // ── Initialisation ────────────────────────────────────────────────────────
 
@@ -172,125 +193,143 @@
   }
 
 
-  // ── Document size safety ──────────────────────────────────────────────────
-  // Firestore hard limit: 1 048 576 bytes per document.
-  // Base64 MEDIA embedded in topic.body — both <img src="data:image/…"> AND file
-  // attachments <span class="file-attachment" data-content="data:…"> (PDF/Word/
-  // Excel/etc.) — can easily exceed this. A 3.5 MB PDF → ~4.7 MB body.
-  // Strategy: if a topic doc > 900 KB, strip the heavy base64 (image src AND
-  // attachment data-content) before syncing. The full media stays safely in
-  // local IndexedDB — only the cloud copy is slimmed down.
-  // ⚠️ CRITICAL (do not narrow back to images-only): if this strips ONLY images,
-  // a note whose only heavy content is a file attachment stays > 900 KB and hits
-  // the 60 KB truncation below — which DESTROYS the attachment (and the note text
-  // after it) in the cloud copy. Combined with the guard below only recognising
-  // images, the truncated cloud echo then overwrote the full LOCAL copy → the
-  // pasted file vanished after refresh. Stripping attachments too fixes both.
+  // ── שליחת רשימות ──────────────────────────────────────────────────────────
 
-  const MAX_DOC_BYTES = 900 * 1024; // 900 KB safety margin
+  function within(ms, promise) {
+    return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+  }
+  const colOf = key => db.collection(`users/${userId}/${key}`);
 
-  function _docBytes(obj) {
-    try { return new TextEncoder().encode(JSON.stringify(obj)).length; } catch { return 0; }
+  // מה יש במכשיר שעוד לא בענן ועוד לא בדרך
+  function planList(key) {
+    const B = base[key] || new Map(), F = flying[key], items = M.byId(Store.get(key)), sets = new Map(), dels = [];
+    items.forEach((x, id) => {
+      const f = F.get(id);
+      if (f ? !M.sameItem(f, x) : f === null || !B.has(id) || !M.inCloud(x, B.get(id))) sets.set(id, x);
+    });
+    const gone = [];
+    Object.keys(tombs[key] || {}).forEach(id => {
+      if (items.has(id) || (base[key] && live[key] && !B.has(id) && !F.has(id))) { gone.push(id); return; }
+      if (F.get(id) !== null && B.has(id) && M.tombHolds(tombs[key][id], B.get(id))) dels.push(id);
+    });
+    clearTombs(key, gone);
+    return { sets, dels, size: sets.size + dels.length };
   }
 
-  // Replace heavy base64 MEDIA with lightweight placeholders: image src → a 1×1
-  // transparent GIF; file-attachment data-content → empty. The full data stays in
-  // IndexedDB — only the cloud copy is slimmed. (Kept the historical name; now
-  // covers attachments too so every call site is protected.)
-  function _stripBase64Images(html) {
-    return (html || '')
-      .replace(/src="data:image\/[^"]{20,}"/g,
-        'src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"')
-      .replace(/data-content="data:[^"]{20,}"/g, 'data-content=""');
+  // תשובה מהענן: מיזוג, עדכון המכשיר, ושליחת מה שחסר בענן
+  function receive(key, cloud, o) {
+    const before = Store.get(key) || [], first = !base[key];
+    loadTombs();
+    const r = M.merge({
+      key, local: before, cloud, base: base[key] || (o.cached ? M.byId(cloud) : undefined), first, gone: o.gone,
+      tombs: tombs[key] || {}, own: (id, c) => !!known[key].get(id) && known[key].get(id).has(M.printOf(c))
+    });
+    const old = base[key];
+    base[key] = new Map(cloud.filter(c => c && c.id != null).map(c => [String(c.id), M.copyOf(c)]));
+    r.doubt.forEach(id => base[key].set(id, old.get(id)));
+    if (r.doubt.length) confirmGone(key, r.doubt);
+    cloud.forEach(c => { if (c && c.id != null) remember(key, c); });
+    clearTombs(key, r.clear);
+    const now = M.byId(r.items);
+    r.foreign.forEach(id => foreignBody[key].set(id, (now.get(id) || {}).body));
+    if (r.items.length !== before.length || r.items.some((x, i) => !M.sameItem(x, before[i]))) {
+      if (first) Store._local(key, r.items); else Store._fromCloud(key, r.items);
+    }
+    announceCopies(key, r.copies);
+    // כתיבה שהשרת דוחה לא תיכנס ללולאה: אחרי כישלון, לא יותר מניסיון אחד ב-30 שנ'
+    if (r.push) schedulePush(key, true, Math.max(700, 30000 - (Date.now() - (lastFail[key] || -30000))));
   }
 
-  function _sizeSafeTopic(topic) {
-    if (_docBytes(topic) <= MAX_DOC_BYTES) return topic;
-    // Strip images from body — keeps text + metadata intact
-    const slim = { ...topic, body: _stripBase64Images(topic.body || ''), _imgStripped: true };
-    if (window.App) App.toast('⚠️ הנושא מכיל מדיה כבדה (תמונות/קבצים) — הטקסט יסונכרן, הקבצים נשמרים מקומית');
-    if (_docBytes(slim) <= MAX_DOC_BYTES) return slim;
-    // Extreme case: even text is too long — truncate
-    return { ...slim, body: slim.body.slice(0, 60000) };
+  // ⚠️ פתק שחסר בתשובה מהענן לא תמיד נמחק: מיד אחרי כתיבה המאזין יכול להחזיר לרגע מצב שלפניה
+  // (נתפס בבדיקה: פתק חדש עם תמונה כבדה נמחק מהמכשיר, וחזר מהענן בלי התמונה).
+  // לכן שואלים את השרת על הפתק עצמו, ומסירים אותו מהמכשיר רק אם הוא באמת לא שם.
+  async function confirmGone(key, ids, wait) {
+    let got;
+    try { got = await readDocs(key, ids); }
+    catch (e) { setTimeout(() => confirmGone(key, ids, Math.min((wait || 2500) * 2, 60000)), wait || 2500); return; }
+    const gone = new Set(ids.filter(id => !got.get(id) && base[key].has(id) && !flying[key].has(id)));
+    if (gone.size) receive(key, [...base[key]].filter(([id]) => !gone.has(id)).map(([, c]) => c), { gone });
+  }
+  // ⚠️ טרנזקציה ולא get({source:'server'}): גם get עובר בערוץ ה-Listen, ולכן נכשל ברשת שחוסמת אותו,
+  // וגם מחזיר מצב ישן. טרנזקציה קוראת את השרת בבקשות רגילות. כאן היא לא כותבת כלום.
+  async function readDocs(key, ids) {
+    if (!navigator.onLine) throw new Error('offline');
+    const out = new Map();
+    for (let n = 0; n < ids.length; n += 20) {
+      const part = ids.slice(n, n + 20);
+      const got = await within(10000, db.runTransaction(tx => Promise.all(part.map(id => tx.get(colOf(key).doc(id))))));
+      got.forEach((d, i) => out.set(part[i], d.exists ? d.data() : null));
+    }
+    return out;
   }
 
-  // ── Diff-based write functions ────────────────────────────────────────────
-
-  // Write only changed/added/deleted items in a subcollection
-  async function syncSubcol(key, newItems) {
-    const items = newItems || [];
-    const col   = db.collection(`users/${userId}/${key}`);
-    const prev  = lastPushed[key];
-    const newMap = new Map(items.filter(i => i.id != null).map(i => [String(i.id), i]));
-    const batch  = db.batch();
-    let   writes = 0;
-
-    if (prev !== undefined) {
-      // Diff against last pushed state
-      const prevMap = byId(prev);
-      const seen = byId(lastSeen[key]);
-      for (const [id, item] of newMap) {
-        if (!sameItem(prevMap.get(id), item) && !cloudIsAhead(seen.get(id), item)) { batch.set(col.doc(id), item); writes++; }
-      }
-      for (const id of prevMap.keys()) {
-        if (!newMap.has(id)) { batch.delete(col.doc(id)); writes++; }
-      }
-    } else {
-      // הדחיפה יצאה לפני שהגיעה תשובה ראשונה מהענן: משווים קודם, ולא כותבים גרסה ישנה על חדשה
-      const cloud = new Map(); (await col.get()).forEach(d => cloud.set(d.id, d.data()));
-      for (const [id, item] of newMap) {
-        if (!cloudIsAhead(cloud.get(id), item)) { batch.set(col.doc(id), item); writes++; }
-      }
-    }
-
-    if (writes > 0) await batch.commit();
-    lastPushed[key] = [...items];
-    return writes;
+  function announceCopies(key, copies) {
+    if (!copies.length) return;
+    const name = copies[0].name || copies[0].title;
+    const text = copies.length === 1
+      ? `אותו פתק נערך בשני מכשירים. שתי הגרסאות נשמרו. נוצר ״${name}״`
+      : `${copies.length} פתקים נערכו בשני מכשירים. שתי הגרסאות של כל פתק נשמרו, ונוצרו עותקים בשם ״עותק מהתנגשות״`;
+    const show = () => {
+      if (!window.App) return;
+      App.toast(text);
+      clearTimeout(App._toastTimer);     // ההודעה הרגילה נעלמת אחרי 1.6 שנ', וזאת חשובה מדי
+      App._toastTimer = setTimeout(() => { const t = document.querySelector('.toast'); if (t) t.classList.remove('show'); }, 12000);
+    };
+    if (!document.hidden) { setTimeout(show, 300); return; }
+    const wait = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', wait); show(); } };
+    document.addEventListener('visibilitychange', wait);
   }
 
-  // Write only changed/added/deleted topics
-  async function syncTopics(topics) {
-    const col    = db.collection(`users/${userId}/topics`);
-    const prev   = lastPushed['topics'];
-    const newMap = new Map(topics.map(t => [String(t.id), t]));
+  // המאזין לא מחובר (אין רשת, או רשת שחוסמת אותו). אסור לכתוב בעיוורון: הכתיבה הייתה מחכה בתור
+  // ודורסת אחר כך עריכה חדשה ממכשיר אחר. שואלים קודם את השרת, ואם הוא לא עונה, השינוי מחכה במכשיר.
+  async function askServer(key, plan) {
+    const all = new Map(base[key] || []);
+    (await readDocs(key, [...plan.sets.keys(), ...plan.dels])).forEach((c, id) => { if (c) all.set(id, c); else all.delete(id); });
+    receive(key, [...all.values()], {});
+  }
 
-    // Build the change list.
-    const toSet = [];      // [id, topic]
-    const toDelete = [];   // id
-    if (prev !== undefined) {
-      const prevMap = byId(prev);
-      const seen = byId(lastSeen['topics']);
-      for (const [id, topic] of newMap) {
-        if (!sameItem(prevMap.get(id), topic) && !cloudIsAhead(seen.get(id), topic)) toSet.push([id, topic]);
-      }
-      for (const id of prevMap.keys()) { if (!newMap.has(id)) toDelete.push(id); }
-    } else {
-      // הדחיפה יצאה לפני שהגיעה תשובה ראשונה מהענן (הקלדה מיד אחרי רענון). המכשיר עוד לא יודע
-      // מה נוסף או נערך במכשירים אחרים ⇒ אסור למחוק מהענן, ואסור לכתוב גרסה ישנה על חדשה.
-      const cloud = new Map(); (await col.get()).forEach(d => cloud.set(d.id, d.data()));
-      for (const [id, topic] of newMap) { if (!cloudIsAhead(cloud.get(id), topic)) toSet.push([id, topic]); }
+  async function syncList(key) {
+    let plan = planList(key);
+    if (!plan.size) return 0;
+    if (!live[key] || !base[key]) { await askServer(key, plan); plan = planList(key); }
+
+    // שחזור מגיבוי ישן הוא עריכה של עכשיו. בלי זה מכשיר אחר היה רואה גרסה ישנה ומבטל את השחזור.
+    // וגם: תמונה או קובץ שחסרים כאן וקיימים בענן לא נמחקים משם (עורך שהציג את הפתק לפני שהם הגיעו).
+    const B = base[key], restored = new Map();
+    plan.sets.forEach((was, id) => {
+      const b = B.get(id), x = b ? M.refill(was, b) : was;
+      if (x !== was) restored.set(id, x);
+      if (b && b.updatedAt && M.stamp(x) < M.stamp(b)) restored.set(id, { ...x, updatedAt: Math.max(Date.now(), b.updatedAt + 1) });
+    });
+    if (restored.size) {
+      Store._local(key, Store.get(key).map(x => restored.get(String(x.id)) || x));
+      restored.forEach((x, id) => plan.sets.set(id, x));
     }
 
-    // Commit each topic INDIVIDUALLY. The old code used ONE atomic db.batch():
-    // if a single topic failed (oversized / large combined payload), the WHOLE
-    // batch was rejected and NO topic synced - which left newer notebooks
-    // missing on other devices. Per-doc writes are self-healing.
-    const failed = new Set();
-    for (const [id, topic] of toSet) {
-      try { await col.doc(id).set(_sizeSafeTopic(topic)); }
-      catch (e) { failed.add(String(id)); console.warn('topic sync failed:', id, e); }
-    }
-    for (const id of toDelete) {
-      try { await col.doc(id).delete(); }
-      catch (e) { console.warn('topic delete failed:', id, e); }
-    }
-
-    // Record what synced. Failed topics keep a sentinel so the next cycle
-    // retries them, without blocking the ones that succeeded.
-    lastPushed['topics'] = topics.map(t =>
-      failed.has(String(t.id)) ? { id: t.id, __unsynced: true } : t
-    );
-    return toSet.length + toDelete.length;
+    // ⚠️ כל הכתיבות יוצאות יחד, בלי await ביניהן. כשחיכו לכל אחת בתור, סגירת הדף באמצע איבדה את השאר.
+    const F = flying[key], col = colOf(key), jobs = [];
+    let heavy = false;
+    plan.sets.forEach((x, id) => {
+      const sent = M.copyOf(x), form = M.cloudForm(sent);
+      heavy = heavy || form !== sent;
+      F.set(id, sent);
+      remember(key, form);
+      const done = () => { if (F.get(id) === sent) F.delete(id); };
+      let p;
+      try { p = col.doc(id).set(form); } catch (e) { p = Promise.reject(e); }
+      jobs.push(p.then(() => { done(); if (!live[key]) base[key].set(id, form); },
+        e => { done(); console.warn('sync failed:', key, id, e); throw e; }));
+    });
+    plan.dels.forEach(id => {
+      F.set(id, null);
+      const done = () => { if (F.get(id) === null) F.delete(id); };
+      jobs.push(col.doc(id).delete().then(() => { done(); clearTombs(key, [id]); if (!live[key]) base[key].delete(id); },
+        e => { done(); console.warn('delete failed:', key, id, e); throw e; }));
+    });
+    if (heavy && window.App) App.toast('⚠️ הנושא מכיל מדיה כבדה (תמונות/קבצים) — הטקסט יסונכרן, הקבצים נשמרים מקומית');
+    const failed = (await Promise.allSettled(jobs)).find(r => r.status === 'rejected');
+    if (failed) throw failed.reason;
+    return plan.size;
   }
 
   // Write a single field to data/main, skipping if unchanged
@@ -310,7 +349,7 @@
   const timers  = {};
   let inflight  = 0;
   const writing = {};      // כמה דחיפות של המפתח עוד לא הסתיימו (בלי רשת הן נשארות פתוחות)
-  const lastAttempt = {};
+  const lastFail = {};
 
   function schedulePush(key, value, delay) {
     pending[key] = value;
@@ -325,26 +364,26 @@
     if (value === undefined || !db || !userId) return;
     delete pending[key];
     inflight++;
-    lastAttempt[key] = Date.now();
     window.FirebaseUI.setStatus('saving');
     try {
-      let writePromise;
-      if      (key === 'topics')            writePromise = syncTopics(value);
-      else if (SUBCOL_KEYS.includes(key))   writePromise = syncSubcol(key, value);
-      else                                  writePromise = syncMainDocKey(key, value);
+      const isList = LIST_KEYS.includes(key);
+      const writePromise = isList ? syncList(key) : syncMainDocKey(key, value);
 
       writing[key] = (writing[key] || 0) + 1;
       const settled = () => { writing[key]--; };
       writePromise.then(settled, settled);
 
       // Timeout: 30s for topics (may contain images), 10s for everything else
-      const timeoutMs = key === 'topics' ? 30000 : 10000;
+      const timeoutMs = isList ? 30000 : 10000;
       await Promise.race([writePromise, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), timeoutMs))]);
+      if (legacy.has(key)) cleanLegacy(key);
       inflight--;
       if (inflight === 0 && Object.keys(pending).length === 0) window.FirebaseUI.setStatus('saved');
     } catch (e) {
       inflight--;
       console.warn(`Push "${key}" failed:`, e.message || e);
+      lastFail[key] = Date.now();
+      if (LIST_KEYS.includes(key) && pending[key] === undefined) pending[key] = true;   // ינוסה שוב (30 שנ', או כשהחיבור חוזר)
       if (inflight === 0) window.FirebaseUI.setStatus('error');
     }
   }
@@ -369,47 +408,6 @@
       if (lU >= cU) map.set(item.id, item);
     });
     return Array.from(map.values());
-  }
-
-  // ── Media-loss guard (images AND file attachments) ──────────────────────────
-  // A topic synced to the cloud may have had its large base64 MEDIA stripped to a
-  // placeholder (see _sizeSafeTopic — Firestore's 1MB doc limit forces this):
-  // images → 1×1 GIF, file attachments → empty data-content. That stripped copy
-  // must NEVER overwrite a local copy that still holds the real media — otherwise,
-  // on the next snapshot/refresh, the image becomes a white frame and (the bug
-  // this fixes) the pasted FILE silently vanishes. These helpers detect a stripped
-  // cloud topic and keep the local full copy instead. ⚠️ _hasRealImage must check
-  // attachments too — narrowing it to images-only re-opens the file-loss bug.
-  const _PLACEHOLDER_GIF_KEY = 'R0lGODlhAQABAIAAAAAAAP'; // start of the 1×1 GIF base64
-
-  function _isStrippedTopic(t) {
-    return !!(t && (t._imgStripped === true ||
-      (typeof t.body === 'string' && t.body.indexOf(_PLACEHOLDER_GIF_KEY) > -1)));
-  }
-
-  // True if the topic still holds REAL (non-placeholder) media locally — a real
-  // base64 image OR a real file attachment (data-content). Name kept for its call
-  // sites; it now guards attachments as well as images.
-  function _hasRealImage(t) {
-    if (!t || typeof t.body !== 'string') return false;
-    const imgs = t.body.match(/src="data:image\/[^"]{20,}"/g);
-    if (imgs && imgs.some(s => s.indexOf(_PLACEHOLDER_GIF_KEY) === -1)) return true;
-    // real (non-empty) file attachment — a stripped copy has data-content=""
-    if (/data-content="data:[^"]{20,}"/.test(t.body)) return true;
-    return false;
-  }
-
-  // Given the incoming cloud topics, return a list where any topic whose cloud
-  // copy is stripped but whose local copy still has the real image is replaced
-  // by the local copy. Deletions and non-image edits still flow through.
-  function preserveLocalImages(localTopics, cloudTopics) {
-    const localById = new Map();
-    (localTopics || []).forEach(t => { if (t && t.id != null) localById.set(String(t.id), t); });
-    return (cloudTopics || []).map(ct => {
-      if (!_isStrippedTopic(ct)) return ct;
-      const lt = localById.get(String(ct && ct.id));
-      return (lt && _hasRealImage(lt)) ? lt : ct;
-    });
   }
 
   function mergeByKey(key, local, cloud) {
@@ -454,29 +452,11 @@
     try { return JSON.stringify(a) !== JSON.stringify(b); } catch { return true; }
   }
 
-  // עדכון חי של אוסף. קודם הרשימה מהענן פשוט החליפה את המקומית, ולכן מילים שהוקלדו ועוד לא נשלחו
-  // נעלמו כשהגיע עדכון ישן. עכשיו, לכל פריט: החדש יותר נשאר, ומה שנוסף / נמחק כאן ועוד לא נשלח נשמר.
-  function mergeLive(key, cloud) {
-    const local = Store.get(key) || [], mine = byId(local), base = byId(lastSeen[key] || lastPushed[key]);
-    const waiting = unsent(key);
-    const changedHere = (l, id) => !sameItem(l, base.get(id));
-    let resend = false;
-    const out = [];
-    cloud.forEach(c => {
-      const id = String(c && c.id), l = mine.get(id);
-      if (!l) { if (!(waiting && base.has(id))) out.push(c); return; }
-      if (stamp(l) > stamp(c)) { out.push(l); resend = true; return; }
-      out.push(waiting && stamp(l) === stamp(c) && changedHere(l, id) ? l : c);
-    });
-    if (waiting) {
-      const inCloud = byId(cloud);
-      mine.forEach((l, id) => { if (!inCloud.has(id) && changedHere(l, id)) out.push(l); });
-    }
-    lastSeen[key] = cloud;
-    const merged = key === 'topics' ? preserveLocalImages(local, out) : out;
-    // לא יותר מניסיון חוזר אחד ב-30 שנ', כדי שכתיבה שהשרת דוחה לא תיכנס ללולאה
-    if (resend && !waiting) schedulePush(key, merged, Math.max(700, 30000 - (Date.now() - (lastAttempt[key] || 0))));
-    return merged;
+  // נתונים מגרסה ישנה שעוד יושבים במסמך הראשי: נמחקים משם רק אחרי שנשלחו לאוסף שלהם
+  const legacy = new Set();
+  function cleanLegacy(key) {
+    legacy.delete(key);
+    db.doc(`users/${userId}/data/main`).update({ [key]: firebase.firestore.FieldValue.delete() }).catch(() => {});
   }
 
   // ── Initial cloud load & real-time listeners ──────────────────────────────
@@ -510,6 +490,8 @@
               if (Array.isArray(cloud[k]) && cloud[k].length > 0) {
                 const merged = mergeArrayById(Store.get(k), cloud[k]);
                 Store._local(k, merged);
+                legacy.add(k);
+                schedulePush(k, true);
               }
             });
           } else {
@@ -528,100 +510,34 @@
         }
       }, () => { if (mainFirst) { mainFirst = false; checkDone(); } });
 
-      // ── 2. topics subcollection ──
-      let topicsFirst = true;
-      db.collection(`users/${userId}/topics`).onSnapshot(snap => {
-        const cloud = [];
-        snap.forEach(d => cloud.push(d.data()));
-        if (topicsFirst) {
-          topicsFirst = false;
-          lastSeen['topics'] = cloud;
-          const local = Store.get('topics') || [];
-          if (cloud.length === 0 && local.length > 0) {
-            // First upload
-            syncTopics(local).catch(() => {});
-          } else if (cloud.length > 0) {
-            // Restore real images for any topic the cloud has only as a stripped
-            // copy — prevents the white-frame-after-refresh image loss.
-            const merged = preserveLocalImages(local, mergeArrayById(local, cloud));
-            Store._local('topics', merged);
-            lastPushed['topics'] = [...cloud];
-            if (differs(
-              merged.slice().sort((a,b) => String(a.id).localeCompare(b.id)),
-              cloud.slice().sort((a,b)  => String(a.id).localeCompare(b.id))
-            )) schedulePush('topics', merged);
+      // ── 2. topics + כל תת-אוסף ──
+      // includeMetadataChanges: כך יודעים אם התשובה מהשרת או מהמטמון, כלומר אם מותר לכתוב ישירות.
+      // התשובה הראשונה היא בדרך כלל המטמון = מה שהמכשיר ראה בענן בפעם הקודמת, וזה ה-base להשוואה.
+      LIST_KEYS.forEach(key => {
+        let first = true, server = false;
+        colOf(key).onSnapshot({ includeMetadataChanges: true }, snap => {
+          const fromServer = !snap.metadata.fromCache;
+          live[key] = fromServer && navigator.onLine;
+          if (first || (fromServer && !server) || snap.docChanges().length) {
+            receive(key, snap.docs.map(d => d.data()), { cached: !fromServer });
           }
-          checkDone();
-        } else {
-          // כולל preserveLocalImages: עותק-ענן בלי תמונות לא דורס פתק מקומי מלא
-          Store._fromCloud('topics', mergeLive('topics', cloud));
-        }
-      }, () => { if (topicsFirst) { topicsFirst = false; checkDone(); } });
-
-      // ── 2b. גיבוי ל-topics דרך REST get (כשערוץ ה-Listen חסום) ──
-      // ה-topics נטענים רק דרך onSnapshot — ערוץ ה-Listen של Firestore. ברשתות
-      // מסוימות (Brave/סלולרי) הערוץ הזה נחסם (שגיאת 404 על .../Listen/channel),
-      // ואז onSnapshot לעולם לא מקבל את הרשימה והמכשיר תקוע על מצב חלקי/ישן
-      // (זו בדיוק "הטלפון מציג עד שבוע 23"). get({source:'server'}) פוגע ב-endpoint
-      // אחר (REST) שעובר את החסימה. קריאה חד-פעמית בטעינה, ממוזגת באיחוד ל-Store
-      // (לעולם לא מוחקת/מקטינה — mergeArrayById זה union). fire-and-forget, לא
-      // מעכב את checkDone, ולא דוחף לענן (_fromCloud לא כותב). זה תיקון השורש.
-      db.collection(`users/${userId}/topics`).get({ source: 'server' })
-        .then(function (snap) {
-          var cloud = [];
-          snap.forEach(function (d) { cloud.push(d.data()); });
-          if (!cloud.length) return;
-          var local = Store.get('topics') || [];
-          var merged = preserveLocalImages(local, mergeArrayById(local, cloud));
-          if (differs(
-            merged.slice().sort(function (a, b) { return String(a.id).localeCompare(b.id); }),
-            local.slice().sort(function (a, b)  { return String(a.id).localeCompare(b.id); })
-          )) {
-            Store._fromCloud('topics', merged); // emit + App.onCloudUpdate → רינדור
-          }
-        })
-        .catch(function () {}); // אופליין/חסום לגמרי — onSnapshot או הטעינה הבאה יטפלו
-
-      // ── 3. Per-key subcollection listeners ──
-      SUBCOL_KEYS.forEach(key => {
-        let first = true;
-        db.collection(`users/${userId}/${key}`).onSnapshot(snap => {
-          const cloud = [];
-          snap.forEach(d => cloud.push(d.data()));
-          if (first) {
-            first = false;
-            lastSeen[key] = cloud;
-            const local = Store.get(key) || []; // may already contain migrated main-doc data
-            if (cloud.length === 0 && local.length > 0) {
-              // Migrate: push local (which may include legacy main-doc data) to subcollection
-              syncSubcol(key, local).then(() => {
-                // Clean up legacy array in data/main
-                db.doc(`users/${userId}/data/main`).update({
-                  [key]: firebase.firestore.FieldValue.delete()
-                }).catch(() => {});
-              }).catch(() => {});
-            } else if (cloud.length > 0) {
-              const merged = mergeArrayById(local, cloud);
-              Store._local(key, merged);
-              lastPushed[key] = [...cloud];
-              if (differs(merged, cloud)) schedulePush(key, merged);
-              // Clean up legacy array in data/main (best-effort)
-              db.doc(`users/${userId}/data/main`).get().then(doc => {
-                if (doc.exists && Array.isArray(doc.data()[key]) && doc.data()[key].length > 0) {
-                  db.doc(`users/${userId}/data/main`).update({
-                    [key]: firebase.firestore.FieldValue.delete()
-                  }).catch(() => {});
-                }
-              }).catch(() => {});
-            }
-            checkDone();
-          } else {
-            Store._fromCloud(key, mergeLive(key, cloud));
-          }
-        }, () => { if (first) { first = false; checkDone(); } });
+          server = server || fromServer;
+          heard[key] = server;
+          if (first) { first = false; checkDone(); }
+          if (live[key] && pending[key] !== undefined) schedulePush(key, true, 50);
+        }, () => { live[key] = false; if (first) { first = false; checkDone(); } });
       });
+
+      // ── 2b. קריאה ישירה של topics (כשערוץ ה-Listen חסום) ──
+      // ברשתות מסוימות (Brave/סלולרי) הערוץ נחסם (404 על .../Listen/channel) ו-onSnapshot לא מקבל
+      // כלום מהשרת ("הטלפון מציג עד שבוע 23"). get({source:'server'}) עובר בדרך אחרת.
+      // אם המאזין כבר קיבל תשובה מהשרת, התשובה הזאת אולי ישנה ממנה, ולכן לא משתמשים בה.
+      colOf('topics').get({ source: 'server' })
+        .then(snap => { if (!heard.topics) receive('topics', snap.docs.map(d => d.data()), {}); })
+        .catch(() => {}); // אין רשת: המאזין או הטעינה הבאה יטפלו
     });
   }
+  const heard = {};
 
   // renderSyncBtn + renderUserBar live in firebase-ui.js (window.FirebaseUI).
   // ── Public API ────────────────────────────────────────────────────────────
@@ -687,6 +603,9 @@
         if (document.visibilityState === 'hidden') flushAll();
       });
 
+      window.addEventListener('offline', () => { LIST_KEYS.forEach(k => { live[k] = false; }); });
+      window.addEventListener('online', () => { setTimeout(flushAll, 1500); });
+
       // Safety-net: retry any stuck pending writes every 30s
       setInterval(() => {
         if (userId && db && Object.keys(pending).length > 0) flushAll();
@@ -698,6 +617,24 @@
     push(key, value) {
       if (!this.enabled || !userId) return;
       schedulePush(key, value);
+    },
+
+    // Store קורא לזה כשפריט ירד מרשימה ע"י set/update (כלומר המשתמש מחק), גם לפני ההתחברות
+    noteDeleted(key, items) {
+      if (!LIST_KEYS.includes(key)) return;
+      changeTombs(of => items.forEach(x => { of(key)[x.id] = M.tombOf(x); }));
+    },
+
+    // עורך פתוח עומד לשמור body מעל הפתק. אם בינתיים הגיעה ממכשיר אחר גרסה שהעורך לא הציג
+    // (הציור מחדש נדחה כל עוד מקלידים), היא נשמרת קודם כעותק. shown = הגוף שהעורך הציג או שמר.
+    beforeEditorSave(key, id, shown, body) {
+      const cur = M.byId(Store.get(key)).get(String(id));
+      if (!cur || cur.body === shown || cur.body !== foreignBody[key].get(String(id)) || M.sameText(cur, { body })) return;
+      const copy = M.conflictCopy(key, cur);
+      foreignBody[key].delete(String(id));
+      if (M.byId(Store.get(key)).has(copy.id)) return;
+      Store.set(key, Store.get(key).concat(copy));
+      announceCopies(key, [copy]);
     },
 
     flush() {
@@ -716,17 +653,22 @@
       return flushAll();
     },
 
-    // אימות אמיתי מול הענן: קריאה שמחויבת להגיע מהשרת (source:'server' —
-    // עוקפת את המטמון המקומי). אם הרשת חונקת את התקשורת — זה ייכשל,
-    // בניגוד לכתיבות שנבלעות בתור ההתמדה המקומי ונראות כ"נשמרו".
-    async verifyCloud(timeoutMs) {
+    // מה עוד לא נשלח (קריאה בלבד, עבור SyncCheck): מפתחות שממתינים ל-push, והאם יש push באמצע.
+    pendingInfo() { return { keys: Object.keys(pending), busy: inflight > 0 }; },
+
+    // אימות אמיתי מול הענן, בשני שלבים:
+    // 1. קריאה קצרה שמחויבת להגיע מהשרת. נכשלה ⇒ זורק cloud-unreachable (הרשת חוסמת).
+    // 2. השוואת תוכן (SyncCheck, קריאה בלבד). מחזיר { status: 'ok'|'waiting'|'diff'|'failed' }.
+    // ⚠️ מותר להציג "אומת" רק כש-status === 'ok'. topicId ⇒ משווה רק את הפתק הזה.
+    async verifyCloud(timeoutMs, topicId) {
       if (!db || !userId) throw new Error('not-connected');
       const probe = db.doc(`users/${userId}/data/main`).get({ source: 'server' });
       await Promise.race([
         probe,
         new Promise((_, rej) => setTimeout(() => rej(new Error('cloud-unreachable')), timeoutMs || 12000))
       ]);
-      return true;
+      if (!window.SyncCheck) return { status: 'failed', code: 'no-compare' };
+      return window.SyncCheck.run({ topicId: topicId });
     }
   };
 })();

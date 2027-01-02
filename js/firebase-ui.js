@@ -47,6 +47,18 @@
     }
     if (window._nbSyncHook) { try { window._nbSyncHook(state); } catch {} }
   }
+  // "אומת" מוצג רק אחרי השוואת תוכן שעברה (verifyCloud ⇒ status 'ok').
+  function showVerified(res) {
+    const MSG = {
+      ok: '☁️ הסנכרון אומת: התוכן במכשיר זהה לענן ✓',
+      waiting: '⏳ יש שינויים שעוד לא הגיעו לענן. השאר את הדף פתוח ונסה שוב בעוד רגע',
+      diff: '⚠️ יש הבדלים בין המכשיר לענן. לחץ על ״אבחון ענן״ בתפריט כדי לראות מה שונה',
+      failed: 'לא הצלחתי לבדוק את הסנכרון. השינויים שמורים במכשיר'
+    };
+    setStatus(res.status === 'ok' ? 'saved' : res.status === 'waiting' ? 'saving' : 'error');
+    if (window.App) App.toast(MSG[res.status] || MSG.failed);
+  }
+
   // ── Topbar sync button ──
   function renderSyncBtn() {
     let btn = document.getElementById('syncNowBtn');
@@ -72,10 +84,9 @@
         // ברשת חוסמת, כתיבות נבלעות בתור המקומי ונראות כהצלחה; רק קריאה
         // עם source:'server' חושפת את האמת (verifyCloud ב-firebase-sync).
         await Promise.race([window.FirebaseSync.syncAll(), new Promise(r => setTimeout(r, 8000))]);
-        await window.FirebaseSync.verifyCloud(12000);
-        btn.title = 'סונכרן ואומת ✓';
-        setStatus('saved');
-        if (window.App) App.toast('☁️ הסנכרון אומת מול הענן ✓');
+        const res = await window.FirebaseSync.verifyCloud(12000);
+        btn.title = res.status === 'ok' ? 'סונכרן ואומת ✓' : 'לא אומת';
+        showVerified(res);
       } catch {
         btn.title = 'הענן לא נגיש';
         setStatus('blocked');
@@ -127,9 +138,7 @@
       setStatus('saving');
       try {
         await Promise.race([window.FirebaseSync.syncAll(), new Promise(r => setTimeout(r, 8000))]);
-        await window.FirebaseSync.verifyCloud(12000);
-        setStatus('saved');
-        if (window.App) App.toast('☁️ הסנכרון אומת מול הענן ✓');
+        showVerified(await window.FirebaseSync.verifyCloud(12000));
       } catch { setStatus('blocked'); }
     });
 

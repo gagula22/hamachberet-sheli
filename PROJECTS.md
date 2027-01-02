@@ -58,18 +58,20 @@
 - **זהירות:** `Store.dateKey` הוא UTC — חישובי תאריך מחייבים עיגון `T12:00`.
 
 ### P-03 · סנכרון ענן Firebase
-- **בבעלות:** `js/firebase-config.js`, `js/firebase-sync.js`, `js/firebase-ui.js`, `js/features/forcesync/`, `js/features/syncdiag/`, `js/features/imgfit/`
+- **בבעלות:** `js/firebase-config.js`, `js/firebase-sync.js`, `js/sync-merge.js`, `js/firebase-ui.js`, `js/features/forcesync/`, `js/features/syncdiag/`, `js/features/imgfit/`
 - **מהות:** login, onSnapshot + REST-get fallback (טלפון/Listen חסום), long-polling ‎`?lp=1`, merge union, באנר/סטטוס, אבחון 🔬, דחיסת מדיה >900KB, מגן אובדן-מדיה (תמונות+קבצים).
 - **סטטוס:** ✅ הבעיה ההיסטורית ("טלפון עד שבוע 23") נסגרה (v34)
 - **תיקון (6.7.2026, `bdcb8b4`, v=35):** קובץ מודבק "נעלם אחרי רענון" — ה-strip והמגן
   לא כיסו `data-content` של קבצים מצורפים (רק תמונות) → הנושא נחתך ל-60KB בענן והֵד-הענן
   הקטוע דרס את המקומי. `_stripBase64Images` + `_hasRealImage` הורחבו לכסות גם קבצים.
   ARCHITECTURE §6. ⚠️ אל תצמצמו בחזרה ל"תמונות בלבד".
-- **בוצע (2.1.2027, v=36):** `mergeLive`: עדכון חי מהענן לא דורס שינוי מקומי חדש יותר או כזה שעוד לא נשלח. ARCHITECTURE §5ג.
+- **בוצע (2.1.2027, v=36):** עדכון חי מהענן לא דורס שינוי מקומי שעוד לא נשלח. ARCHITECTURE §5ג.
+- **בוצע (2.1.2027, v=37):** מיזוג משולש ב-`sync-merge.js`, סימוני מחיקה, "עותק מהתנגשות", ו"אבחון ענן" שמשווה תוכן. `pageCount` לא נשלח לבדו. ARCHITECTURE §5ד.
 - **⏳ באמצע (7.7.2026): מעבר בקאנד `my-notebook-b5229` → `my-notebook-26ff5`.** העלאות קבצים ל-Storage נחסמות ב-CORS (האתר ב-GitHub Pages; ל-bucket אין כלל למקור `gagula22.github.io`), ו-b5229 לא נגיש בקונסול של המשתמש → מעבר לפרויקט שבבעלותו. **קובץ יחיד לשנות: `firebase-config.js`.** צ'ק-ליסט מלא + מצב + כללים + CORS: **`MIGRATION-b5229-to-26ff5.md`**. ARCHITECTURE §5א. ⚠️ אל תחליף קונפיג לפני ש-26ff5 מוקם מלא + הגיבוי ירד.
 - **משימות פתוחות:**
   - [x] מחוון "נשמר" כוזב — כפתור 💾 עכשiv קורא `verifyCloud` (אימות-שרת) לפני "נשמר בענן" (`8840664`, P-11/editor.js v=51)
   - [ ] זיהוי אוטומטי של חסימת Firestore (ERR_BLOCKED_BY_CLIENT) + אזהרה למשתמש
+  - [ ] **פתק שנמחק חוזר ממכשיר שהזיכרון המקומי של Firebase נמחק בו** (שוחזר באמולטור, 1.1.2027). בלי המטמון, הטעינה הראשונה מאחדת מקומי+ענן ומעלה מחדש כל מה שנמחק במכשיר אחר. ⚠️ צפוי לקרות בכל מכשיר במעבר ל-26ff5, ולכן לטפל לפני המעבר.
   - [ ] שורת משתמש (אימייל/שם) נחתכת במובייל — CSS ב-firebase-ui
   - [x] אימות ש-imgfit מוריד דפים כבדים מתחת ל-900KB בלי לאבד תמונות (1.1.2027, נתוני דמה, v=2)
   - ⚠️ imgfit ממזג חזרה **רק את `body`**, ורק אם הגוף לא השתנה בזמן הדחיסה: שינוי שם/מיקום לא מעדכן `updatedAt`.
@@ -77,7 +79,7 @@
 ### P-04 · גיבוי והעברת נתונים
 - **בבעלות:** `js/components/data-transfer.js` (`window.DataBackup`), `js/features/autobackup/` (`window.AutoBackup`)
 - **מהות:** ייצוא/ייבוא/הדבקת JSON; צילום יומי ל-IndexedDB `hamachberet-backups` (14 אחרונים) + שחזור בטוח.
-- **סטטוס:** ✅ יציב
+- **סטטוס:** ✅ יציב. טקסט שנכתב אחרי הגיבוי נשמר כעותק בייבוא ובשחזור (ARCHITECTURE §5ד)
 
 ### P-05 · עיצוב גלובלי וערכות נושא
 - **בבעלות:** `css/tokens.css`, `css/layout.css`, `css/components.css`, `js/features/theme/` (`window.Theme`), `css/features/theme-dark.css`

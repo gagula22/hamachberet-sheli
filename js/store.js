@@ -203,6 +203,7 @@
     if (loaded) return;
     const restored = replayJournals();
     loaded = true;
+    trackAll();
     if (restored || changed || saveAfterLoad) { saveNow(); emit(); }
   }
 
@@ -272,18 +273,54 @@
     listeners.forEach(fn => { try { fn(state); } catch {} });
   }
 
+  // מי היה ברשימה בפעם האחרונה. פריט שירד ב-set/update נמחק ע"י המשתמש ⇒ FirebaseSync רושם סימון מחיקה.
+  // נשמרות הפניות ולא הרשימה עצמה, כי מסכים משנים אותה במקום.
+  const members = {};
+  function track(key, byUser) {
+    if (!loaded || !isList(state[key])) return;
+    const was = members[key], now = members[key] = new Map(state[key].map(x => [String(x.id), x]));
+    if (!byUser || !was) return;
+    const gone = [...was.keys()].filter(id => !now.has(id)).map(id => was.get(id));
+    if (gone.length && window.FirebaseSync && FirebaseSync.noteDeleted) FirebaseSync.noteDeleted(key, gone);
+  }
+  function trackAll() { Object.keys(state).forEach(k => track(k, false)); }
+
+  // לפני ייבוא: מה שנכתב אחרי הגיבוי לא נדרס בלי עותק. מחזיר כמה עותקים נוצרו.
+  function keepNewer(parsed) {
+    const M = window.SyncMerge, on = !!(window.FirebaseSync && FirebaseSync.enabled);
+    let copies = 0;
+    if (!M) return copies;
+    Object.keys(state).forEach(k => {
+      if (!isList(state[k]) || (parsed[k] !== undefined && !isList(parsed[k]))) return;
+      const mine = M.byId(state[k]), theirs = M.byId(parsed[k]), extra = [];
+      const list = (parsed[k] || []).map(p => {
+        const x = mine.get(String(p.id));
+        if (!x) return p;
+        const r = M.restore(k, x, p);
+        if (r.copy && !theirs.has(r.copy.id)) { extra.push(mine.get(r.copy.id) || r.copy); theirs.set(r.copy.id, r.copy); copies++; }
+        return r.item;
+      });
+      // מחובר: פתק שאין בגיבוי ממילא חוזר מהענן. אם הוא עוד לא נשלח, בלי זה הוא היה אובד
+      if (on) mine.forEach((x, id) => { if (!theirs.has(id)) extra.push(x); });
+      if (parsed[k] || extra.length) parsed[k] = list.concat(extra);
+    });
+    return copies;
+  }
+
   const Store = {
     get(key) { return key ? state[key] : state; },
 
     _local(key, value) {
       state[key] = value;
       touch(key);
+      track(key, false);
       scheduleSave();
     },
 
     _fromCloud(key, value) {
       state[key] = value;
       touch(key);
+      track(key, false);
       scheduleSave();
       emit();
       // עדכון מהענן (בזמן-אמת ממכשיר אחר) — לבקש מ-App לצייר מחדש את המסך
@@ -294,6 +331,7 @@
     set(key, value) {
       state[key] = value;
       touch(key);
+      track(key, true);
       scheduleSave();
       emit();
       if (window.FirebaseSync && FirebaseSync.enabled) FirebaseSync.push(key, value);
@@ -306,6 +344,7 @@
     update(key, fn) {
       state[key] = fn(state[key]);
       touch(key);
+      track(key, true);
       scheduleSave();
       emit();
       if (window.FirebaseSync && FirebaseSync.enabled) FirebaseSync.push(key, state[key]);
@@ -327,6 +366,7 @@
     reset() {
       state = structuredClone(DEFAULTS);
       Object.keys(state).forEach(touch);
+      trackAll();
       saveNow();
       emit();
     },
@@ -348,14 +388,16 @@
         reader.onload = () => {
           try {
             const parsed = JSON.parse(reader.result);
+            const copies = loaded ? keepNewer(parsed) : 0;
             state = Object.assign(structuredClone(DEFAULTS), parsed);
             Object.keys(state).forEach(touch);
+            trackAll();   // פתק שלא נמצא בגיבוי לא נחשב "נמחק"
             saveNow();
             emit();
             if (window.FirebaseSync && FirebaseSync.enabled) {
               Object.keys(state).forEach(k => FirebaseSync.push(k, state[k]));
             }
-            resolve();
+            resolve(copies);
           } catch (e) {
             reject(e);
           }

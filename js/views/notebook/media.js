@@ -506,7 +506,7 @@
   // insertImage / insertImageFile above are now unused legacy code.)
   // ── ריפוי-אוטומטי: קבצים מקומיים-בלבד → ענן (P-12, 15.7.2026) ────────────
   // קובץ שצורף במצב-נפילה (data-content base64) חי רק במכשיר שצירף אותו:
-  // שומר-הגודל של הסנכרון (_sizeSafeTopic) מרוקן אותו מהעותק-בענן (>900KB),
+  // שומר-הגודל של הסנכרון (SyncMerge.cloudForm) מרוקן אותו מהעותק-בענן (>900KB),
   // והמכשירים האחרים מקבלים כרטיס ריק — "אני לא רואה את הקובץ ממחשב אחר".
   // ברגע שהענן זמין, מעלים כל קובץ כזה ל-Firestore-chunks ומחליפים את הכרטיס
   // ל-data-fs — בדיוק כמו צירוף חדש. אידמפוטנטי (אותו data-att-id ⇒ אותו מסמך
@@ -578,7 +578,7 @@
   // (getCleanHTML ב-editor.js), הגוף יורד מתחת לסף ומסתנכרן מלא, ובכל מכשיר
   // hydrateCloudImages מזריק את ה-src מהמטמון המקומי או מהענן.
   // ⚠️ ה-placeholder הוא SVG בכוונה — לא ה-GIF-1×1 של שומר-הגודל: מגן-המדיה
-  // (_isStrippedTopic ב-firebase-sync) מזהה את ה-GIF ההוא כ"עותק חתוך" והיה
+  // (isStripped ב-sync-merge) מזהה את ה-GIF ההוא כ"עותק חתוך" והיה
   // חוסם את קבלת הגוף-המומר במכשירים אחרים. אסור להחליף ל-GIF הזה!
   var FSIMG_PLACEHOLDER = 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%224%22%20height=%223%22%3E%3Crect%20width=%224%22%20height=%223%22%20fill=%22%23f1ece2%22/%3E%3C/svg%3E';
   var IMG_CONVERT_WHEN = 800 * 1024;    // גוף גדול מזה ⇒ ממירים (מרווח מתחת ל-900KB של הסנכרון)

@@ -42,8 +42,20 @@ firebase.firestore().useEmulator('127.0.0.1', {STORE_PORT});
 // a test may set window.__slowListen (ms) to imitate a slow first answer from the cloud
 if (window.__slowListen) [firebase.firestore.Query, firebase.firestore.DocumentReference].forEach(C => {{
   const on = C.prototype.onSnapshot;
-  C.prototype.onSnapshot = function (next, err) {{ return on.call(this, s => setTimeout(() => next(s), window.__slowListen), err); }};
+  C.prototype.onSnapshot = function (...a) {{
+    const i = a.findIndex(x => typeof x === 'function'), next = a[i];
+    a[i] = s => setTimeout(() => next(s), window.__slowListen);
+    return on.apply(this, a);
+  }};
 }});
+// a test may set window.__answers = {{}} to give a listener an answer of its own: __answers['topics'](snapshot)
+if (window.__answers) {{
+  const C = firebase.firestore.Query, on = C.prototype.onSnapshot;
+  C.prototype.onSnapshot = function (...a) {{
+    __answers[String(this.path).split('/').pop()] = a.find(x => typeof x === 'function');
+    return on.apply(this, a);
+  }};
+}}
 """
 SIGN_IN = """async u => { if (!firebase.auth().currentUser)
   await firebase.auth().signInWithCredential(firebase.auth.GoogleAuthProvider.credential(JSON.stringify(u))) }"""

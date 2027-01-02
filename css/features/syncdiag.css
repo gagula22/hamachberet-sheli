@@ -1,0 +1,39 @@
+/* חלון "אבחון ענן" (P-03, js/features/syncdiag). צבעים רק מ-tokens.css, כך שמצב כהה עובד לבד. */
+.sd-overlay { position: fixed; inset: 0; z-index: 9990; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,.45); }
+.sd-box {
+  width: min(620px, 100%); max-height: calc(88vh * var(--page-unzoom, 1)); display: flex; flex-direction: column;
+  background: var(--paper); color: var(--ink); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-lg);
+  font: 16px/1.55 var(--font-body);
+}
+.sd-box * { min-width: 0; }
+.sd-head { padding: 22px 24px; }
+.sd-head h2 { font-size: 30px; line-height: 1.15; }
+.sd-head p { margin: 8px 0 0; }
+.sd-ok { background: var(--sage); }
+.sd-warn { background: var(--butter); }
+.sd-bad { background: var(--blush); }
+.sd-calm { background: var(--sky); }
+.sd-body { overflow-y: auto; overscroll-behavior: contain; }
+.sd-box section { padding: 16px 24px; border-top: 1px solid var(--line); }
+.sd-box h3 { font-size: 20px; margin-bottom: 4px; }
+.sd-box section p { margin: 0 0 8px; color: var(--ink-soft); }
+.sd-box ul { list-style: none; margin: 0; padding: 0; }
+.sd-box li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 10px 0; }
+.sd-box li + li { border-top: 1px solid var(--line); }
+.sd-box li b { font-weight: 600; overflow-wrap: anywhere; }
+.sd-box li span { color: var(--ink-soft); font-size: 14px; }
+.sd-box section p.sd-act { margin: 8px 0 0; padding: 10px 14px; border-radius: var(--r-sm); background: var(--cream); color: var(--ink); }
+.sd-box summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+.sd-box summary::before { content: '▾'; margin-inline-end: 8px; color: var(--ink-soft); }
+.sd-box footer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 24px; border-top: 1px solid var(--line); }
+.sd-box footer button { min-height: 44px; padding: 8px 16px; border-radius: var(--r-sm); font-weight: 600; }
+.sd-box footer button:disabled { opacity: .55; cursor: default; }
+.sd-box :focus-visible { outline: 3px solid var(--lavender-deep); outline-offset: 2px; }
+.sd-go { background: #6b46c1; color: #fff; }
+.sd-x { background: var(--cream); border: 1px solid var(--line); }
+.sd-box footer small { flex: 1 1 180px; font-size: 13px; color: var(--ink-soft); }
+@media (max-width: 600px) {
+  .sd-overlay { padding: 8px; }
+  .sd-head, .sd-box section, .sd-box footer { padding-inline: 18px; }
+  .sd-head h2 { font-size: 26px; }
+}

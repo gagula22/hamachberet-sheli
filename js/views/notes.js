@@ -74,9 +74,12 @@
     function buildEditor(note) {
       const ed = App.el('div', { class: 'note-body', contenteditable: 'true' });
       ed.innerHTML = note.body || '';
+      let shownBody = note.body;
 
       const save = Editable.debounce(() => {
-        updateNote(note.id, { body: ed.innerHTML });
+        if (window.FirebaseSync) FirebaseSync.beforeEditorSave('notes', note.id, shownBody, ed.innerHTML);
+        shownBody = ed.innerHTML;
+        updateNote(note.id, { body: shownBody });
         App.toast('נשמר');
       }, 500);
 
