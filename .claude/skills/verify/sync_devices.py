@@ -370,6 +370,25 @@ def _(c):
                 d.start(wait=4)
 
 
+@case("one device lacks the pictures and the file, and its text is newer: the device that has them keeps them, and so does the cloud")
+def _(c):
+    c.both("n1", "n2")
+    pic, pdf = ('<img src="data:image/png;base64,' + "P" * 4000 + '">', '<span class="file-attachment" data-content="data:application/pdf;base64,' + "Q" * 4000 + '"></span>')
+    gif, none = ('<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7">', '<span class="file-attachment" data-content=""></span>')
+    # n1: everything is missing on B. n2: only the file is missing on B
+    have = {"n1": "<p>t</p>" + pic + pic + pdf, "n2": "<p>t</p>" + pic + pdf}
+    lack = {"n1": "<p>new</p>" + gif + gif + none, "n2": "<p>new</p>" + pic + none}
+    for i in have:
+        c.A.edit(i, have[i])
+    c.A.wait(2.5)
+    for i in lack:
+        c.B.edit(i, lack[i])
+    c.B.wait(4)
+    c.B.start(wait=3)
+    c.A.start(wait=3)
+    c.expect(["n1", "n2"], body={i: b.replace("<p>t", "<p>new") for i, b in have.items()})
+
+
 @case("deleted offline here, edited there: the note comes back")
 def _(c):
     c.both("n1", "n2")
