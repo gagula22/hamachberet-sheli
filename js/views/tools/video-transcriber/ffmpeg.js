@@ -2,7 +2,24 @@
   // VT ffmpeg video cut/merge (owns _ffmpeg* state). Extracted from index.js.
   let _ffmpegInstance = null;
   let _ffmpegLoading = null;
+  // הזיכרון של ffmpeg (WASM) רק גדל: אחרי סרטון גדול הוא נשאר תפוס עד רענון. לכן כל שימוש נפתח ב-_loadFfmpeg
+  // ונסגר ב-_releaseFfmpeg, וכשאף אחד לא משתמש בו 20 שנ' הוא נסגר. השימוש הבא טוען אותו שוב מהמטמון.
+  let _ffmpegUsers = 0, _ffmpegIdle = null;
+  function _releaseFfmpeg() {
+    _ffmpegUsers = Math.max(0, _ffmpegUsers - 1);
+    clearTimeout(_ffmpegIdle);
+    if (!_ffmpegUsers) _ffmpegIdle = setTimeout(function () {
+      try { if (_ffmpegInstance) _ffmpegInstance.terminate(); } catch (_) {}
+      _ffmpegInstance = _ffmpegLoading = null;
+    }, 20000);
+  }
   async function _loadFfmpeg(onProgress) {
+    clearTimeout(_ffmpegIdle);
+    _ffmpegUsers++;
+    try { return await _openFfmpeg(onProgress); }
+    catch (e) { _releaseFfmpeg(); throw e; }
+  }
+  async function _openFfmpeg(onProgress) {
     if (_ffmpegInstance) return _ffmpegInstance;
     if (_ffmpegLoading) return _ffmpegLoading;
     _ffmpegLoading = (async function() {
@@ -61,7 +78,10 @@
   async function _mergeVideos(files, onProgress) {
     if (!files || files.length < 2) throw new Error('צריך לפחות 2 סרטונים');
     const ffmpeg = await _loadFfmpeg(onProgress);
-
+    try { return await _mergeWith(ffmpeg, files, onProgress); }
+    finally { _releaseFfmpeg(); }
+  }
+  async function _mergeWith(ffmpeg, files, onProgress) {
     // Write inputs into ffmpeg FS
     const inputNames = [];
     for (let i = 0; i < files.length; i++) {
@@ -151,12 +171,13 @@
     // Track every stage so on failure the error message names exactly where
     // the run died. ffmpeg.wasm sometimes throws shapes without a message,
     // so the stage name itself is the most reliable diagnostic.
-    let stage = 'init';
+    let stage = 'init', opened = false;
 
     try {
       stage = '1/5 טעינת ffmpeg.wasm';
       if (onProgress) onProgress('שלב 1/5: טוען ffmpeg.wasm…');
       const ffmpeg = await _loadFfmpeg(onProgress);
+      opened = true;
 
       const ext = ((file.name.match(/\.[^.]+$/) || ['.mp4'])[0]).toLowerCase();
       const inputName = 'cut_input' + ext;
@@ -256,6 +277,8 @@
       wrapped.stage = stage;
       wrapped.original = outerErr;
       throw wrapped;
+    } finally {
+      if (opened) _releaseFfmpeg();
     }
   }
 
@@ -380,5 +403,5 @@
   // Filter Whisper chunks by user-selected time ranges and group into sections.
   // Returns array of { name, chunks } — each section becomes a heading in DOCX.
   // If no ranges → single full-transcript section.
-  window.VT_FFMPEG = { _loadFfmpeg:_loadFfmpeg, _mergeVideos:_mergeVideos, _cutVideoClip:_cutVideoClip, _cutVideoClipLegacy:_cutVideoClipLegacy, _explainErr:_explainErr };
+  window.VT_FFMPEG = { _loadFfmpeg:_loadFfmpeg, _releaseFfmpeg:_releaseFfmpeg, _mergeVideos:_mergeVideos, _cutVideoClip:_cutVideoClip, _cutVideoClipLegacy:_cutVideoClipLegacy, _explainErr:_explainErr };
 })();

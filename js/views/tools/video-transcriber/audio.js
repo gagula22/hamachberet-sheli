@@ -74,6 +74,7 @@
       try { ffmpeg.off('progress', onProg); } catch (_) {}
       try { await ffmpeg.deleteFile(inName); } catch (_) {}
       try { await ffmpeg.deleteFile(outName); } catch (_) {}
+      window.VT_FFMPEG._releaseFfmpeg();
     }
   }
 
