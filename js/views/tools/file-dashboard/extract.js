@@ -79,14 +79,16 @@
     if (pdfjs.GlobalWorkerOptions && !pdfjs.GlobalWorkerOptions.workerSrc)
       pdfjs.GlobalWorkerOptions.workerSrc = 'js/vendor/pdfjs.worker.min.js';
     const doc = await pdfjs.getDocument({ data: buf }).promise;
-    let out = [];
-    const maxPages = Math.min(doc.numPages, 60);
-    for (let p = 1; p <= maxPages; p++) {
-      const page = await doc.getPage(p);
-      const tc = await page.getTextContent();
-      out.push(tc.items.map(it => it.str).join(' '));
-    }
-    return out.join('\n');
+    try {
+      let out = [];
+      const maxPages = Math.min(doc.numPages, 60);
+      for (let p = 1; p <= maxPages; p++) {
+        const page = await doc.getPage(p);
+        const tc = await page.getTextContent();
+        out.push(tc.items.map(it => it.str).join(' '));
+      }
+      return out.join('\n');
+    } finally { doc.destroy(); }   // בלי זה pdf.js מחזיק את כל הקובץ עד רענון
   }
 
   // ── נקודת הכניסה ─────────────────────────────────────────────────────────
