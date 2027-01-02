@@ -1376,9 +1376,10 @@
       status.textContent = 'קורא קובץ PDF…';
       status.style.color = 'var(--ink-mute)';
       bar.style.width = '5%';
+      let pdf;
       try {
         const ab  = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
+        pdf = await pdfjsLib.getDocument({ data: ab }).promise;
         const n   = pdf.numPages;
         let html  = '';
 
@@ -1641,6 +1642,8 @@
         status.textContent = 'שגיאה: ' + (e && e.message ? e.message : 'לא ניתן לקרוא את ה-PDF') + ' (אולי מוגן בסיסמה?)';
         status.style.color = '#c00';
         bar.style.width = '0';
+      } finally {
+        if (pdf) pdf.destroy();   // בלי זה pdf.js מחזיק את כל הקובץ עד רענון
       }
     }
 
