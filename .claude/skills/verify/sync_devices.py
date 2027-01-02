@@ -430,15 +430,107 @@ def _(c):
     c.expect(["n2", "n3"], devices=("A",), body={"n2": "edited"})
 
 
-@case("an old backup is restored: the old text wins on every device, without copies")
+@case("the same long note is open in the notebook on a phone and on a computer: nothing is written to the cloud, no redraws")
+def _(c):
+    c.both("n1")
+    c.A.edit("n1", "<p>line</p>" * 300)
+    c.A.wait(2)
+    c.B.page.set_viewport_size({"width": 390, "height": 844})
+    for d in (c.A, c.B):
+        pg = d.start("notebook", wait=1).page
+        pg.evaluate("""() => { window.__writes = window.__draws = 0; const P = firebase.firestore.DocumentReference.prototype, set = P.set;
+          P.set = function (...a) { __writes++; return set.apply(this, a) };
+          const r = App.onCloudUpdate; App.onCloudUpdate = function (...a) { __draws++; return r.apply(App, a) } }""")
+        pg.evaluate("TopicOpen.open('n1')")
+    c.B.wait(3)
+    count = lambda: [d.page.evaluate("[__writes, __draws]") for d in (c.A, c.B)]
+    before = count()
+    c.B.wait(8)
+    after = count()
+    if before != after:
+        c.problems.append(f"[writes, redraws] of computer and phone: {before}, and 8s later {after}")
+    if sum(w for w, _ in after) > 2:
+        c.problems.append(f"opening the note wrote {after}")
+    pages = c.A.page.evaluate("Store.get('topics')[0].pageCount")
+    if not pages or pages < 5:
+        c.problems.append(f"the computer shows {pages} pages")
+
+
+def copy_of(d):
+    return next((i for i in d.have("topics") if i.startswith("n1-c")), "no copy")
+
+
+@case("an old backup is imported: its text wins on every device, and the newer text is kept beside it, once")
 def _(c):
     c.both("n1", "n2")
     old = c.A.page.evaluate("JSON.stringify(Store.get())")
     c.A.edit("n1", "newer text")
+    c.A.add("n3")
+    c.A.wait(2)
+    file = {"name": "b.json", "mimeType": "application/json", "buffer": old.encode()}
+    c.A.page.locator("input[type=file][accept^='.json']").set_input_files(file)
+    c.A.wait(1)
+    msg = c.A.page.evaluate("(document.querySelector('.toast.show') || {}).textContent")
+    if "2 פתקים נערכו אחרי הגיבוי" not in str(msg):
+        c.problems.append(f"message: {msg}")
+    c.A.wait(3)
+    copy, body = copy_of(c.A), {"n1": "<p>n1</p>"}
+    body[copy] = "newer text"
+    c.expect(["n1", "n2", "n3", copy], body=body)
+    c.A.page.locator("input[type=file][accept^='.json']").set_input_files(file)
+    c.A.wait(3)
+    c.B.start(wait=3)
+    c.A.start(wait=3)
+    c.expect(["n1", "n2", "n3", copy], "after the same import again, and refreshes", body=body)
+
+
+@case("an old backup is imported while the other device has newer text that has not arrived: it is kept too")
+def _(c):
+    c.both("n1")
+    old = c.A.page.evaluate("JSON.stringify(Store.get())")
+    c.B.offline(True)
+    c.B.edit("n1", "written on B")
+    c.B.wait(1)
+    c.A.edit("n1", "written on A")
     c.A.wait(2)
     c.A.page.evaluate("s => Store.importJSON(new File([s], 'b.json'))", old)
-    c.A.wait(4)
-    c.expect(["n1", "n2"], body={"n1": "<p>n1</p>"})
+    c.A.wait(3)
+    c.B.offline(False)
+    c.B.wait(12)
+    for n, d in (("A", c.A), ("B", c.B)):
+        for k in LISTS:
+            if sorted(d.have(k).values()) != ["<p>n1</p>", "written on A", "written on B"]:
+                c.problems.append(f"{n} {k}: {d.have(k)}")
+
+
+@case("a daily snapshot is restored, and the page reloads at once: same result")
+def _(c):
+    c.both("n1")
+    c.A.page.evaluate("AutoBackup.snapshotNow()")
+    c.A.edit("n1", "newer text")
+    c.A.wait(2)
+    c.A.page.evaluate("AutoBackup.restore(Store.todayKey())")
+    c.A.start(wait=4)
+    copy = copy_of(c.A)
+    c.expect(["n1", copy], body={"n1": "<p>n1</p>", copy: "newer text"})
+
+
+@case("an old backup holds the original picture, and the site has shrunk it since: no copy, and the picture stays")
+def _(c):
+    c.both("n1")
+    c.A.page.evaluate("""() => { const k = document.createElement('canvas'); k.width = k.height = 200; const x = k.getContext('2d');
+      for (let i = 0; i < 4000; i++) { x.fillStyle = `hsl(${Math.random() * 360} 80% 50%)`; x.fillRect(Math.random() * 200, Math.random() * 200, 9, 9) }
+      const put = s => Store.update('topics', l => l.map(t => ({ ...t, body: '<p>t</p><img src="' + s + '">', updatedAt: Date.now() })));
+      put(k.toDataURL('image/png')); window._old = JSON.stringify(Store.get());
+      window._small = '<p>t</p><img src="' + k.toDataURL('image/webp', .6) + '">';
+      setTimeout(() => put(k.toDataURL('image/webp', .6)), 50) }""")
+    c.A.wait(2)
+    small = c.A.page.evaluate("_small")
+    c.A.page.evaluate("Store.importJSON(new File([_old], 'b.json'))")
+    c.A.wait(3)
+    for n, d in (("A", c.A), ("B", c.B)):
+        if d.have("topics") != {"n1": small}:
+            c.problems.append(f"{n}: {[(i, len(b)) for i, b in d.have('topics').items()]}")
 
 
 @case("the cloud answers for a moment as if a note with a heavy picture is not there: it stays, with its picture")
