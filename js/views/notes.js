@@ -81,7 +81,7 @@
         shownBody = ed.innerHTML;
         updateNote(note.id, { body: shownBody });
         App.toast('נשמר');
-      }, 500);
+      }, 500, () => Store.keepDraft('notes', note.id, { body: ed.innerHTML }));
 
       ed.addEventListener('input', save);
       Editable.attachImageBehaviors(ed, save);
