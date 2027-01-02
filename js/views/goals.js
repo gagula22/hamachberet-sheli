@@ -68,7 +68,7 @@
             App.el('button', {
               class: 'btn-icon',
               onClick: () => {
-                Store.set('goals', (Store.get('goals') || []).filter(x => x.id !== g.id));
+                UndoDelete.remove('goals', g.id, { one: 'המטרה נמחקה', many: 'מטרות נמחקו' });
                 document.getElementById('view').innerHTML = '';
                 render(document.getElementById('view'));
               }
@@ -82,7 +82,7 @@
       App.el('div', { class: 'stack stack-lg' }, [
         App.el('div', { class: 'card' }, [
           App.el('h2', {}, 'מטרות וחלומות'),
-          App.el('div', { class: 'row', style: { marginTop: '12px' } }, [input, catSel, addBtn])
+          App.el('div', { class: 'row goal-add', style: { marginTop: '12px' } }, [input, catSel, addBtn])
         ]),
         byCategory.length
           ? App.el('div', { class: 'grid grid-2' }, byCategory)
