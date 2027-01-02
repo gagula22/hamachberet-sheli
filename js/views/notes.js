@@ -3,11 +3,10 @@
 
   function render(root) {
     const notes = Store.get('notes') || [];
-    if (!activeId) {
-      const stored = sessionStorage.getItem('openNoteId');
-      if (stored && notes.find(n => n.id === stored)) { activeId = stored; sessionStorage.removeItem('openNoteId'); }
-      else if (notes[0]) activeId = notes[0].id;
-    }
+    // בקשה לפתוח הערה מסוימת (חיפוש, לוח הבקרה, הדגשות) קודמת להערה שהייתה פתוחה בביקור הקודם
+    const stored = sessionStorage.getItem('openNoteId');
+    if (stored && notes.find(n => n.id === stored)) { activeId = stored; sessionStorage.removeItem('openNoteId'); }
+    else if (!activeId && notes[0]) activeId = notes[0].id;
 
     const searchInput = App.el('input', {
       class: 'input',
