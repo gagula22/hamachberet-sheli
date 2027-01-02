@@ -2,11 +2,18 @@
 
 Firebase Emulator and a test user only. Run: python3 .claude/skills/verify/redraw_check.py     (--root DIR: another copy)
 """
+import functools
+import http.server
+import io
 import os
 import shutil
 import signal
+import subprocess
 import sys
+import tarfile
 import tempfile
+import threading
+import time
 
 from playwright.sync_api import sync_playwright
 
@@ -14,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import emulator  # noqa: E402
 
 bad = []
+PREVIOUS = "a89f0cc"   # the version that was live before the rescue copy of typing without a pause
 
 
 def check(name, ok, info=""):
@@ -143,10 +151,76 @@ def crash(site, p, route, box, key):
         check(f"{route}: a crash in the middle of typing without a pause keeps what was typed up to ~4s before", kept >= 25, f"{kept} of 60 words")
         check(f"{route}: and the picture in the note is whole", "A" * 4000 in body)
         q.wait_for_timeout(800)
-        check(f"{route}: and the rescue copy is removed once the note is saved", not q.evaluate("Object.keys(localStorage).filter(k => k.startsWith('notebook.journal.'))"))
+        check(f"{route}: and the rescue copy is removed once the note is saved", not q.evaluate("Object.keys(localStorage).filter(k => /^notebook\\.(journal|draft)\\./.test(k))"))
         c.close()
     finally:
         shutil.rmtree(d, ignore_errors=True)
+
+
+def go_back(p, route, box, key):
+    """A crash in this version, then the site goes back to the previous version on the same computer: it must load and save."""
+    d, old = tempfile.mkdtemp(prefix="redraw-"), tempfile.mkdtemp(prefix="previous-")
+    tar = subprocess.run(["git", "-C", emulator.ROOT, "archive", PREVIOUS], check=True, capture_output=True).stdout
+    tarfile.open(fileobj=io.BytesIO(tar)).extractall(old, filter="data")
+    serving = [root]
+
+    class Both(emulator.Quiet):          # one address, so both versions share the browser's storage
+        def translate_path(self, path):
+            self.directory = serving[0]
+            return super().translate_path(path)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Both)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    try:
+        c = p.chromium.launch_persistent_context(d, service_workers="block")
+        c.route("**/*", lambda r: r.continue_() if r.request.url.startswith((base, "data:", "blob:")) else r.abort())
+
+        def start(where="dashboard"):
+            pg = c.new_page()
+            pg.goto(f"{base}/index.html#/{where}")
+            pg.evaluate("Store.ready()")
+            pg.wait_for_timeout(900)
+            pg.evaluate("document.querySelector('#fb-login-overlay')?.remove()")
+            return pg
+        pg = start()
+        pg.evaluate("k => Store.set(k, [{ id: 'x1', name: 'פתק', title: 'פתק', body: '<p>start</p>', parentId: null, order: 1, createdAt: 1, updatedAt: Date.now() }])", key)
+        pg.wait_for_timeout(900)
+        pg.close()
+        pg = start(route)
+        if not pg.locator(box).count():
+            pg.locator("#view [class*=note]").first.click()
+        pg.locator(box).first.click(position={"x": 300, "y": 12})
+        end, i = time.time() + 6, 0
+        while time.time() < end:
+            pg.keyboard.type(f"w{i:02} ", delay=35)
+            i += 1
+        os.kill(renderer(d), signal.SIGKILL)
+
+        serving[0] = old
+        pg = start()
+        check(f"{route}: after a crash, the previous version really is the one that runs", pg.evaluate("!Store.keepDraft"))
+        pg.evaluate("k => Store.update(k, l => l.concat({ id: 'x2', name: 'חדש', title: 'חדש', body: '<p>new</p>', parentId: null, order: 2, createdAt: 2, updatedAt: Date.now() }))", key)
+        pg.wait_for_timeout(1200)
+        pg.reload()
+        pg.evaluate("Store.ready()")
+        pg.wait_for_timeout(600)
+        ids = pg.evaluate("k => Store.get(k).map(x => x.id)", key)
+        check(f"{route}: after a crash, the previous version loads, and a note added in it stays after a refresh", ids == ["x1", "x2"], ids)
+        pg.close()
+
+        serving[0] = root
+        for _ in range(2):
+            pg = start()
+            got = pg.evaluate("k => Store.get(k).map(x => x.body)", key)
+            pg.wait_for_timeout(900)
+            pg.close()
+        text = " | ".join(got)
+        check(f"{route}: back in this version, the typing from before the crash and the new note are there", len(got) == 2 and "w10" in text and "new" in text, text[:200])
+        c.close()
+    finally:
+        srv.shutdown()
+        shutil.rmtree(d, ignore_errors=True)
+        shutil.rmtree(old, ignore_errors=True)
 
 
 def backups(site, browser):
@@ -186,7 +260,8 @@ root = sys.argv[sys.argv.index("--root") + 1] if "--root" in sys.argv else emula
 with emulator.Site(root=root) as site, sync_playwright() as p:
     br = p.chromium.launch()
     for part in (lambda: backups(site, br), lambda: crash(site, p, "notebook", ".nb-editor", "topics"),
-                 lambda: crash(site, p, "notes", ".note-body", "notes"), lambda: cloud(site, br)):
+                 lambda: crash(site, p, "notes", ".note-body", "notes"),
+                 lambda: go_back(p, "notebook", ".nb-editor", "topics"), lambda: go_back(p, "notes", ".note-body", "notes"), lambda: cloud(site, br)):
         try:
             part()
         except Exception as e:  # a part that broke is a failure, and the others still run

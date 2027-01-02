@@ -669,7 +669,7 @@ def type_and_crash(c, key, before, after, slow_disk=False, later_clock=0, twice=
             c.problems.append(f"{name}: a picture is missing")
     now = c.B.have(key)          # once only: nothing new after another refresh
     c.B.start(wait=3)
-    if c.B.have(key) != now or c.B.page.evaluate("Object.keys(localStorage).some(k => k.startsWith('notebook.journal.'))"):
+    if c.B.have(key) != now or c.B.page.evaluate("Object.keys(localStorage).some(k => /^notebook\\.(journal|draft)\\./.test(k))"):
         c.problems.append("another refresh changed the notes again")
 
 

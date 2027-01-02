@@ -173,7 +173,8 @@
   // ⚠️ ייתכן שבזמן ההקלדה הגיעה ממכשיר אחר גרסה שהעורך לא הציג (beforeEditorSave מטפל בה רק בשמירה רגילה, וקריסה
   // קודמת לה). לכן נרשם גם from: טביעות של הגרסאות שההקלדה נשענת עליהן. אחרי קריסה, גרסה שאינה שם היא של מכשיר
   // אחר, ושתי הגרסאות נשמרות: כאן (replayDraft) אם היא על הדיסק, וב-SyncMerge.merge אם היא רק בענן.
-  const DRAFT = '.draft', draftKey = journalKey + DRAFT, UNSENT = 'mahberet.draftFrom';
+  // ⚠️ השם לא מתחיל ב-JOURNAL: גרסאות עד store v=22 קוראות כל מה שמתחיל בו, וצורה שהן לא מכירות מפילה אצלן את הטעינה.
+  const DRAFT = 'notebook.draft.', draftKey = DRAFT + journalKey.slice(JOURNAL.length), UNSENT = 'mahberet.draftFrom';
   let draft = null;               // { key, id, at, item, from: Set, done: הפתק נשמר כרגיל, והיומן מיותר מרגע שזה על הדיסק }
   const itemOf = (list, id) => (Array.isArray(list) ? list : []).find(i => String(i.id) === String(id));
   function printOf(body) {
@@ -258,15 +259,15 @@
   function replayJournals() {
     const found = [], before = Object.assign({}, state);
     try {
-      Object.keys(localStorage).filter(k => k.startsWith(JOURNAL)).forEach(k => {
+      Object.keys(localStorage).filter(k => k.startsWith(JOURNAL) || k.startsWith(DRAFT)).forEach(k => {
         try { found.push([k, JSON.parse(localStorage.getItem(k))]); } catch {}
       });
     } catch {}
     // טיוטות קודם: יומן של יציאה מהדף נכתב תמיד אחריהן
-    const isDraft = n => n.endsWith(DRAFT);
+    const isDraft = n => n.startsWith(DRAFT);
     found.sort((a, b) => isDraft(b[0]) - isDraft(a[0]) || a[1].at - b[1].at).forEach(([name, j]) => {
       if (isDraft(name)) { try { replayDraft(j); } catch (e) { console.warn('draft replay failed', e); } }
-      else Object.keys(j.keys).forEach(k => {
+      else Object.keys(j.keys || {}).forEach(k => {
         try { state[k] = applyDiff(state[k], j.keys[k], before[k]); touch(k); } catch (e) { console.warn('journal replay failed', k, e); }
       });
       replayed.push(name);
