@@ -111,5 +111,7 @@
     if (root) { root.innerHTML = ''; render(root); }
   }
 
+  // פתיחת היומן על יום מסוים (YYYY-MM-DD). נקרא לפני המעבר למסך (חיפוש)
+  window.DailyView = { show(key) { dayOffset = Math.round((new Date(key + 'T12:00') - new Date(Store.todayKey() + 'T12:00')) / 864e5) || 0; } };
   App.register('daily', render);
 })();

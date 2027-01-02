@@ -51,7 +51,7 @@
           App.el('button', {
             class: 'btn-icon del',
             onClick: () => {
-              Store.set('todos', (Store.get('todos') || []).filter(x => x.id !== t.id));
+              UndoDelete.remove('todos', t.id, { one: 'המשימה נמחקה', many: 'משימות נמחקו' });
               rerender();
             }
           }, '✕')

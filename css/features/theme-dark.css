@@ -52,6 +52,8 @@ html[data-fs="l"] body { zoom: 1.1; }
   --nb-accent-str: #C97B52;
   --nb-accent-sft: #A06B55;
   --nb-success:    #5FBF85;
+
+  --wk-card-bg: linear-gradient(135deg, #3A3222, #3D2A2C);   /* כרטיס וויקוף בלוח הבקרה */
 }
 
 /* ── דריסות לצבעים קשיחים: layout.css ── */
@@ -85,6 +87,9 @@ html[data-fs="l"] body { zoom: 1.1; }
 [data-theme="dark"] .tx-amt.inc { color: #6FCF94; }
 [data-theme="dark"] .tx-amt.exp { color: #F08DA0; }
 
+/* הכפתור הרגיל בהיר בכהה (--ink), ולכן הכיתוב שעליו כהה */
+[data-theme="dark"] .btn:not(.btn-soft):not(.btn-ghost):not(.btn-primary) { color: #1B1815; }
+
 /* עץ הנושאים וסרגל הכלים של המחברת (מסביב לדף — מוכהים) */
 [data-theme="dark"] .nb-topic { background: var(--nb-bg-card); }
 [data-theme="dark"] .nb-topic .t-action:hover { background: rgba(255,255,255,.1); }
@@ -102,5 +107,8 @@ html[data-fs="l"] body { zoom: 1.1; }
 [data-theme="dark"] .note-body {
   color: #3B3A3A;
 }
+/* כותרת בתוך הפתק: הצבע הכללי של כותרות הוא דיו בהיר, ועל הנייר הבהיר הוא נעלם */
+[data-theme="dark"] .nb-editor :is(h1, h2, h3, h4, h5, h6),
+[data-theme="dark"] .note-body :is(h1, h2, h3, h4, h5, h6) { color: inherit; }
 [data-theme="dark"] .nb-editor { background-color: #F7F2E9; }
 [data-theme="dark"] .note-body { background-color: #FBF7EC; }

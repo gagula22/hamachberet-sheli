@@ -92,5 +92,7 @@
     build();
   }
 
+  // הלשונית שבה הפריט מוצג. נקרא לפני המעבר למסך (חיפוש)
+  window.ReadingListView = { show: function (item) { _filter = item.read ? 'read' : 'unread'; } };
   if (window.App && App.register) App.register('readinglist', renderView);
 })();

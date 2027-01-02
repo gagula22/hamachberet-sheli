@@ -127,6 +127,9 @@
 | יצירת קובץ PDF מ-HTML (מחברת + Word→PDF) | `components/html-to-pdf.js` (`window.HtmlToPdf`) |
 | עיצוב המחברת | `css/features/notebook.css` |
 | עיצוב משותף (כפתורים, כרטיסים) | `css/components.css` |
+| גודל כיתוב קטן במחשב (תפריטים, תוויות, שעות) | `css/features/labels.css`, נטען אחרון |
+| ביטול מחיקה | `components/undo-delete.js` (`window.UndoDelete`) |
+| חיפוש בתוכן, ופתיחה של מה שנמצא | `features/palette/search.js` (`window.SiteSearch`) |
 | מודל הנתונים — default/סיווג-סנכרון לכל key | `store-schema.js` |
 | אחסון מקומי / לוגיקת מיזוג בענן | `store.js` · `sync-merge.js` (החלטות) · `firebase-sync.js` (קריאה וכתיבה) |
 | UI של הסנכרון (באנר, סטטוס, כפתור, סרגל משתמש) | `firebase-ui.js` |
@@ -306,7 +309,8 @@
 - **אין כתיבה בעיוורון:** כשהמאזין לא מחובר, `askServer` קורא קודם את הפתקים שעומדים להישלח. אין תשובה ⇒ השינוי מחכה במכשיר.
 - **כל הכתיבות של דחיפה יוצאות יחד**, בלי `await` ביניהן, כדי שסגירת הדף לא תאבד חלק מהן.
 - ⚠️ קריאה אמינה ברשת שחוסמת את ערוץ ה-Listen היא טרנזקציה, לא `get({source:'server'})`.
-**בדיקה:** `.claude/skills/verify/sync_devices.py`, `sync_check.py`.
+- **ביטול מחיקה** (`js/components/undo-delete.js`, `UndoDelete.remove(key, id, {one, many})`): מוחק מיד, ומציג "ביטול" ל-6 שנ'. הפריט חוזר למקומו עם `updatedAt` חדש, כדי שהמיזוג לא ימחק אותו שוב.
+**בדיקה:** `.claude/skills/verify/sync_devices.py` (55 עד 73: ביטול מחיקה), `sync_check.py`.
 
 ## 6. ייצוא מסמכים — פרטי מימוש (`notebook/export.js`, `window.nbExport`)
 
@@ -442,8 +446,12 @@ unmount-hook: הריסת גרפים בכל רינדור + `Store.subscribe` שב
 
 **חיפוש מהיר (`js/features/palette/index.js`, `window.Palette`):** לא view — אין שינוי ב-app.js.
 Ctrl/Cmd+K ב-capture מכל מקום (העורך מיירט רק z/s/y/חצים — אין התנגשות); `/` רק מחוץ לשדות.
-שלושה מקורות קריאה-בלבד: `App.sections` החי, `AsstEngine.searchContent` (מיחזור מנוע הבוט,
-מדולג בשקט אם חסר), ופעולות מהירות. Esc סוגר עם stopPropagation (לא מפעיל יציאה ממצב מיקוד).
+שלושה מקורות קריאה-בלבד: `App.sections` החי, `SiteSearch` (התוכן), ופעולות מהירות.
+גם תיבת החיפוש העליונה פותחת אותו: `Palette.open(text)`.
+**מנוע התוכן (`palette/search.js`, `window.SiteSearch`):** מקור אחד לחיפוש של הפלטה ושל העוזר. הטקסט נשמר
+בזיכרון לכל פתק, בלי תמונות, ומוכן בפרוסות של כ-12ms, כדי לא לתקוע מחשב חלש. לכל סוג תוכן יש פותח משלו, שפותח
+**בדיוק** את הפריט (`DailyView.show`, `WeeklyView.show`, `BudgetView.show`, `ReadingListView.show`, `WeeklyReviewView.show`).
+⚠️ סוג תוכן חדש = מקור ופותח ב-`search.js`. Esc סוגר עם stopPropagation (לא מפעיל יציאה ממצב מיקוד).
 
 **קול (`js/features/voice/`):** `dictation.js` (`window.VoiceDictation`) — כפתור 🎤 מוזרק לסרגל
 המחברת **בלי לערוך את המחברת**: MutationObserver על `#view` מאתר `.nb-ribbon:not([data-voice])`

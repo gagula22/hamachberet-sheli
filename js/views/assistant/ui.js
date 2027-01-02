@@ -10,12 +10,8 @@
   var WELCOME = 'היי! אני העוזר של המחברת 🤖 — אני מכיר כל פיצ׳ר באתר: שאל "מה זה…", "איפה…" או "איך…", חפש בתוכן שלך, או בקש נתונים ("מה ההוצאות החודש?"). רוצה מבט-על? שאל "מה יש באתר".';
   var SUGGEST = ['מה יש באתר?', 'איך מפעילים מצב כהה?', 'איך עובד הגיבוי האוטומטי?', 'מה ההוצאות החודש?'];
 
-  function go(route, open) {
-    if (open && open.k) { try { sessionStorage.setItem(open.k, open.id); } catch (e) {} }
-    if (route) location.hash = route;
-  }
   function resultChip(r, onNav) {
-    return el('button', { class: 'asst-result', onClick: function () { go(r.route, r.open); if (onNav) onNav(); } }, [
+    return el('button', { class: 'asst-result', onClick: function () { AsstEngine.openResult(r); if (onNav) onNav(); } }, [
       el('span', { class: 'asst-result-icon' }, r.icon || '🔎'),
       el('span', { class: 'asst-result-body' }, [
         el('span', { class: 'asst-result-title' }, r.title || ''),
@@ -63,6 +59,20 @@
     if (_fab || !document.body) return;
     _fab = el('button', { class: 'asst-fab', title: 'העוזר החכם', 'aria-label': 'העוזר החכם', onClick: toggle }, '💬');
     document.body.appendChild(_fab);
+    placeFab();
+    // נקרא גם כשהשורה העליונה נעלמת (במחברת) או חוזרת, וגם בשינוי רוחב
+    var bar = document.querySelector('.topbar');
+    if (bar && window.ResizeObserver) new ResizeObserver(placeFab).observe(bar);
+    window.addEventListener('resize', placeFab);
+  }
+  // בטלפון הכפתור יושב בשורה העליונה ליד החיפוש, כדי שלא יכסה כפתורים של המסך.
+  // במחברת אין שורה עליונה, ולכן שם (ובמחשב) הוא צף למטה.
+  function placeFab() {
+    var bar = document.querySelector('.topbar'), search = document.getElementById('globalSearch');
+    var top = !!(search && window.innerWidth <= 768 && bar.offsetHeight);
+    var home = top ? search.parentNode : document.body;
+    _fab.classList.toggle('asst-fab-top', top);
+    if (_fab.parentNode !== home) home.insertBefore(_fab, top ? search : null);
   }
   function openPanel() {
     if (_panel && document.body.contains(_panel)) { _panel.style.display = 'flex'; if (_chat) _chat.focus(); return; }

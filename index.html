@@ -17,14 +17,14 @@
   <!-- ערכת נושא: חייב לרוץ לפני ה-CSS כדי שמצב כהה יחול בלי הבזק -->
   <script src="js/features/theme/boot.js?v=1"></script>
   <link rel="stylesheet" href="css/tokens.css?v=19" />
-  <link rel="stylesheet" href="css/layout.css?v=21" />
-  <link rel="stylesheet" href="css/components.css?v=46" />
+  <link rel="stylesheet" href="css/layout.css?v=22" />
+  <link rel="stylesheet" href="css/components.css?v=47" />
   <link rel="stylesheet" href="css/features/notebook.css?v=52" />
-  <link rel="stylesheet" href="css/features/assistant.css?v=1" />
-  <link rel="stylesheet" href="css/features/theme-dark.css?v=1" />
+  <link rel="stylesheet" href="css/features/assistant.css?v=2" />
+  <link rel="stylesheet" href="css/features/theme-dark.css?v=2" />
   <link rel="stylesheet" href="css/features/settings.css?v=1" />
   <link rel="stylesheet" href="css/features/insights.css?v=1" />
-  <link rel="stylesheet" href="css/features/palette.css?v=1" />
+  <link rel="stylesheet" href="css/features/palette.css?v=2" />
   <link rel="stylesheet" href="css/features/voice.css?v=11" />
   <link rel="stylesheet" href="css/features/autobackup.css?v=1" />
   <link rel="stylesheet" href="css/features/extras.css?v=12" />
@@ -33,13 +33,14 @@
   <link rel="stylesheet" href="css/features/torot.css?v=2" />
   <link rel="stylesheet" href="css/features/tripmap.css?v=4" />
   <link rel="stylesheet" href="css/features/tripplanner.css?v=3" />
-  <link rel="stylesheet" href="css/features/wyckoff.css?v=4" />
+  <link rel="stylesheet" href="css/features/wyckoff.css?v=5" />
   <link rel="stylesheet" href="css/features/docstudio.css?v=1" />
   <link rel="stylesheet" href="css/features/filedash.css?v=1" />
   <link rel="stylesheet" href="css/features/pmkit.css?v=1" />
   <link rel="stylesheet" href="css/features/jobnav.css?v=1" />
   <link rel="stylesheet" href="css/features/emailsummary.css?v=1" />
   <link rel="stylesheet" href="css/features/syncdiag.css?v=1" />
+  <link rel="stylesheet" href="css/features/labels.css?v=1" />
   <!-- Vendor scripts (עודכן 20.10.2026):
        • html2pdf.bundle (885KB) הוסר — שבור ולא בשימוש; ייצוא PDF טוען html2canvas+jsPDF בעצמו (components/html-to-pdf.js).
        • mammoth (628KB) נטען רק בשימוש הראשון דרך ממלא-מקום (למטה) — 3 הצרכנים קוראים ל-convertToHtml/extractRawText
@@ -129,7 +130,7 @@
   <script src="js/firebase-config.js?v=18"></script>
   <script src="js/sync-merge.js?v=2"></script>
   <script src="js/store.js?v=25"></script>
-  <script src="js/app.js?v=41"></script>
+  <script src="js/app.js?v=42"></script>
   <!-- טעינה לפי לחיצה (P-01, 15.12.2026): כל עמוד שאינו לוח הבקרה נטען רק בכניסה הראשונה אליו.
        קובץ של עמוד עצל = שורה בקבוצה שלו כאן (לא תגית <script>). שינוי בקובץ = הקפצת ?v= כאן. מנגנון: js/lazy.js.
        deps = קבוצות שנטענות לפני. LAZY_ROUTES = איזה עמוד (#/id) צריך איזו קבוצה. -->
@@ -160,38 +161,39 @@
       "notebook": { files: [
         "js/features/cloud-files/index.js?v=7",
         "js/views/notebook/media.js?v=64",
-        "js/views/notebook/index.js?v=51",
+        "js/views/notebook/index.js?v=52",
         "js/views/notebook/export.js?v=64",
         "js/views/notebook/editor.js?v=62",
         "js/features/voice/dictation.js?v=1",
         "js/features/backlinks/index.js?v=3"
       ], deps: ["editable", "htmlpdf"] },
       "calendar": { files: [
-        "js/views/daily.js?v=16",
-        "js/views/weekly.js?v=17",
+        "js/views/daily.js?v=17",
+        "js/views/weekly.js?v=18",
         "js/views/monthly.js?v=17",
         "js/views/calendar.js?v=18"
       ], deps: ["editable"] },
       "notes": { files: [
-        "js/views/notes.js?v=21"
+        "js/views/notes.js?v=22"
       ], deps: ["editable"] },
       "life": { files: [
-        "js/views/todos.js?v=16",
+        "js/components/undo-delete.js?v=1",
+        "js/views/todos.js?v=17",
         "js/views/habits.js?v=16",
         "js/views/mood.js?v=16",
         "js/views/water.js?v=16",
-        "js/views/budget.js?v=16",
-        "js/views/goals.js?v=16",
+        "js/views/budget.js?v=17",
+        "js/views/goals.js?v=17",
         "js/views/eisenhower/index.js?v=2"
       ], deps: ["editable"] },
       "weekly-review": { files: [
-        "js/views/weekly-review/index.js?v=5"
+        "js/views/weekly-review/index.js?v=6"
       ], deps: ["editable"] },
       "knowledge": { files: [
         "js/views/prompts/index.js?v=5",
         "js/views/torot/index.js?v=2",
         "js/views/highlights/index.js?v=2",
-        "js/views/readinglist/index.js?v=1"
+        "js/views/readinglist/index.js?v=2"
       ] },
       "nbviews": { files: [
         "js/views/flashcards/index.js?v=1",
@@ -298,18 +300,19 @@
   <script src="js/views/dashboard/wyckoff/api.js?v=21"></script>
   <script src="js/views/dashboard/wyckoff/progress-modal.js?v=20"></script>
   <script src="js/views/dashboard/wyckoff/symbol-picker.js?v=22"></script>
-  <script src="js/views/dashboard/wyckoff/card.js?v=22"></script>
+  <script src="js/views/dashboard/wyckoff/card.js?v=23"></script>
   <script src="js/views/dashboard/index.js?v=22"></script>
   <!-- העוזר החכם (אחריות עצמאית, 100% מקומי): ידע → מנוע → ממשק -->
-  <script src="js/views/assistant/knowledge.js?v=21"></script>
-  <script src="js/views/assistant/engine.js?v=5"></script>
-  <script src="js/views/assistant/ui.js?v=4"></script>
+  <script src="js/views/assistant/knowledge.js?v=22"></script>
+  <script src="js/views/assistant/engine.js?v=6"></script>
+  <script src="js/views/assistant/ui.js?v=5"></script>
   <!-- ערכת נושא (מסך ההגדרות עצמו — עצל, קבוצה 'settings') -->
   <script src="js/features/theme/index.js?v=1"></script>
   <!-- המרכז היומי: עמוד-מרכז עם לשוניות (אפשרות ב) -->
   <script src="js/views/hub/index.js?v=4"></script>
   <!-- חיפוש מהיר Ctrl+K (אחריות עצמאית) -->
-  <script src="js/features/palette/index.js?v=1"></script>
+  <script src="js/features/palette/search.js?v=1"></script>
+  <script src="js/features/palette/index.js?v=2"></script>
   <!-- גיבוי גרסאות אוטומטי (אחריות עצמאית, IndexedDB משלה; כרטיס בהגדרות) -->
   <script src="js/features/autobackup/index.js?v=3"></script>
   <!-- topic-open = עוזר ניווט משותף + כרטיסי לוח הבקרה (שאר התוספות — עצלות) -->
