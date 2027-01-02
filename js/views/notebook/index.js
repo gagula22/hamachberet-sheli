@@ -329,14 +329,16 @@
       : 'nb-layout';
 
     // Wire up wiki-link clicks: clicking [[Topic Name]] navigates to that topic
+    // בטלפון מוצג פאנל אחד: בלי המעבר לפאנל העורך הפתק נבחר, אבל על המסך נשארת רשימת הנושאים
+    const show = (id) => { activeId = id; if (isMobile()) mobilePanel = 'editor'; rerender(); };
     window._nbWikiClick = (tid, name) => {
       if (tid) {
         const t = getById(tid);
-        if (t) { activeId = tid; rerender(); return; }
+        if (t) { show(tid); return; }
       }
       // Fallback: fuzzy match by name
-      const found = getTopics().find(t => t.name === name || t.name.includes(name));
-      if (found) { activeId = found.id; rerender(); }
+      const found = name && getTopics().find(t => t.name === name || t.name.includes(name));
+      if (found) show(found.id);
       else App.toast('לא נמצא נושא בשם "' + name + '"');
     };
 
