@@ -91,7 +91,7 @@
 /* כרטיס דשבורד */
 .wk-dash-card .wk-dash-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .wk-dash-btn { border: 0; border-radius: 10px; padding: 9px 16px; font-weight: 700; cursor: pointer; font-size: 13.5px; }
-.wk-dash-btn.primary { background: var(--sage-deep, #4a7c59); color: #fff; }
+.wk-dash-btn.primary { background: #3f7a35; color: #fff; }
 .wk-dash-btn.primary:hover { filter: brightness(1.08); }
 
 @media (max-width: 640px) { .wk-quick { margin-inline-start: 0; width: 100%; } }
