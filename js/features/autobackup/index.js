@@ -35,6 +35,35 @@
       req.onerror = () => rej(req.error);
     }));
   }
+  // ⚠️ כל צילום הוא עותק מלא של המחברת. קריאת כולם יחד (getAll) תפסה כ-1GB במחברת של 20MB, והפילה
+  // מחשבים חלשים בכל פתיחה. לכן קוראים רק תאריכים, או צילום אחד בכל פעם.
+  function request(make) {
+    return db().then(d => new Promise((res, rej) => {
+      const req = make(d.transaction(STORE, 'readonly').objectStore(STORE));
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error);
+    }));
+  }
+  const getKeys = () => request(s => s.getAllKeys()).then(keys => keys.sort((a, b) => b.localeCompare(a)));
+  const getOne = key => request(s => s.get(key));
+
+  // שעה וגודל לכרטיס בהגדרות, כדי לא לפתוח צילום רק בשביל להציג אותו ברשימה
+  const INFO = 'mahberet.backupInfo';
+  function readInfo() { try { return JSON.parse(localStorage.getItem(INFO)) || {}; } catch (e) { return {}; } }
+  function setInfo(key, info) {
+    const all = readInfo();
+    if (info) all[key] = info; else delete all[key];
+    try { localStorage.setItem(INFO, JSON.stringify(all)); } catch (e) {}
+  }
+  async function infoOf(key) {
+    const known = readInfo()[key];
+    if (known) return known;
+    const snap = await getOne(key);
+    const info = { at: snap.createdAt, size: JSON.stringify(snap.data).length };
+    setInfo(key, info);
+    return info;
+  }
+
   function put(snap) {
     return db().then(d => new Promise((res, rej) => {
       const t = d.transaction(STORE, 'readwrite');
@@ -51,19 +80,16 @@
   }
 
   function snapshotNow() {
-    const data = JSON.parse(JSON.stringify(Store.get() || {}));
-    const snap = { dateKey: Store.todayKey(), createdAt: Date.now(), data: data };
-    return put(snap).then(prune).then(() => snap);
+    const json = JSON.stringify(Store.get() || {});
+    const snap = { dateKey: Store.todayKey(), createdAt: Date.now(), data: JSON.parse(json) };
+    return put(snap).then(() => setInfo(snap.dateKey, { at: snap.createdAt, size: json.length })).then(prune).then(() => snap);
   }
   function prune() {
-    return getAll().then(all =>
-      Promise.all(all.slice(KEEP).map(s => del(s.dateKey)))
-    );
+    return getKeys().then(keys => Promise.all(keys.slice(KEEP).map(k => del(k).then(() => setInfo(k, null)))));
   }
 
   function restore(dateKey) {
-    return getAll().then(all => {
-      const snap = all.find(s => s.dateKey === dateKey);
+    return getOne(dateKey).then(snap => {
       if (!snap) throw new Error('snapshot not found');
       // צילום-בטיחות של המצב הנוכחי לפני הדריסה (נשמר תחת היום של היום)
       return snapshotNow().then(() => {
@@ -75,9 +101,8 @@
 
   // ── גיבוי יומי אוטומטי ───────────────────────────────────────────────────
   function dailyTick() {
-    getAll().then(all => {
-      const today = Store.todayKey();
-      if (!all.some(s => s.dateKey === today)) {
+    getKeys().then(keys => {
+      if (!keys.includes(Store.todayKey())) {
         snapshotNow().catch(e => console.warn('autobackup failed:', e));
       }
     }).catch(e => console.warn('autobackup check failed:', e));
@@ -93,17 +118,19 @@
   function card() {
     const list = el('div', { class: 'ab-list' }, 'טוען…');
     function refresh() {
-      getAll().then(all => {
+      getKeys().then(async keys => {
+        const all = [];
+        for (const k of keys) all.push(Object.assign({ dateKey: k }, await infoOf(k)));   // אחד אחד, לא במקביל
         list.innerHTML = '';
         if (!all.length) {
           list.appendChild(el('div', { class: 'ab-empty' }, 'עוד אין צילומי גיבוי — הראשון ייווצר אוטומטית.'));
           return;
         }
         all.forEach(s => {
-          const d = new Date(s.createdAt);
+          const d = new Date(s.at);
           list.appendChild(el('div', { class: 'ab-row' }, [
             el('span', { class: 'ab-date' }, d.toLocaleDateString('he-IL', { day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })),
-            el('span', { class: 'ab-size' }, fmtSize(JSON.stringify(s.data).length)),
+            el('span', { class: 'ab-size' }, fmtSize(s.size)),
             el('button', {
               class: 'ab-restore',
               onClick: () => {
