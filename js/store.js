@@ -166,6 +166,31 @@
       } catch (e) { console.warn('journal write failed', e); }
     }
   }
+  // הקלדה רצופה, בלי הפסקה: השמירה הרגילה מחכה להפסקה, כי היא כותבת את כל המחברת (במחברת של 70MB במחשב חלש,
+  // כ-4 שניות תקיעה). עד אז נכתב ליומן רק הפתק שמקלידים בו, כדי שקריסה של הדף לא תאבד אותו.
+  const draftKey = journalKey + '.draft';
+  let draft = null;               // { key, id, at }
+  function writeDraft(key, id, fields) {
+    if (!loaded || !isList(state[key])) return;
+    const x = state[key].find(i => String(i.id) === String(id));
+    if (!x) return;
+    const at = Math.max(Date.now(), (x.updatedAt || 0) + 1), item = Object.assign({}, x, fields, { updatedAt: at });
+    const was = isList(saved[key]) ? saved[key].find(i => String(i.id) === String(id)) : null;
+    for (const dropNewMedia of [false, true]) {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({ at, keys: { [key]: { list: 1, set: [pack(item, was, dropNewMedia)], del: [] } } }));
+        draft = { key, id: String(id), at };
+        return;
+      } catch (e) {}
+    }
+  }
+  function clearDraft(key, list) {   // הפתק נשמר כרגיל (או נמחק)
+    if (!draft || draft.key !== key) return;
+    const x = (list || []).find(i => String(i.id) === draft.id);
+    if (x && (x.updatedAt || 0) < draft.at) return;
+    localStorage.removeItem(draftKey);
+    draft = null;
+  }
   let replayed = [];              // יומנים שמוזגו, ויימחקו רק אחרי שהתוצאה על הדיסק
   function replayJournals() {
     const found = [];
@@ -251,6 +276,7 @@
       try {
         done.forEach(n => localStorage.removeItem(n));
         if (upTo >= journalNo) localStorage.removeItem(journalKey);
+        parts.forEach(([k, v]) => clearDraft(k, v));
       } catch {}
     };
     // Primary: IndexedDB — no quota issues
@@ -341,6 +367,7 @@
       saveNow();
     },
     ready() { return idbLoadPromise; },
+    keepDraft(key, id, fields) { writeDraft(key, id, fields); },
     update(key, fn) {
       state[key] = fn(state[key]);
       touch(key);
