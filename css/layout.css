@@ -226,6 +226,7 @@ body.nav-open .nav-overlay { display: block; }
     gap: var(--sp-2);
     position: sticky; top: 0; z-index: 10;
   }
+  .topbar > div:first-child { min-width: 0; }   /* כותרת ארוכה נחתכת ולא דוחפת את החיפוש מהמסך */
   .page-title { font-size: 19px; margin-top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .crumbs { display: none; }
   .topbar-right { gap: var(--sp-2); flex-shrink: 0; }

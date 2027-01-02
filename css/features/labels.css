@@ -1,0 +1,76 @@
+/* ─────────────────────────────────────────────────────────────────────────
+   כיתוב קטן במחשב (P-05): תפריטים, תוויות, שעות וכפתורים ב-14px לפחות.
+   במחשב כל הדף מוקטן ל-80% (layout.css), ולכן 11px נראה כ-9. הטלפון לא משתנה.
+   ⚠️ לא כאן: טקסט שהמשתמש כתב בפתקים, תצוגה מקדימה של מסמך, הדפסה וייצוא, וסמלים.
+   תווית חדשה שקטנה מ-14px ⇒ מוסיפים אותה לרשימה. נטען אחרון, כי הוא דורס את הגודל שבקובץ של כל מסך.
+   ───────────────────────────────────────────────────────────────────────── */
+@media screen and (min-width: 901px) {
+  /* components.css */
+  .btn, .btn-sm, .chip, .tab, .stat-label, .stat-sub, .section-card .desc, .time-slot .hour, .day-col h4, .task-pill, .cal-head,
+  .cal-cell .day-name-mini, .note-card .p, .nb-select, .nb-tool-wrap .label, .habit-cell, .habit-streak,
+  /* assistant.css */
+  .asst-result-title, .asst-result-sub, .asst-sugg,
+  /* autobackup.css */
+  .ab-now, .ab-row, .ab-size, .ab-restore, .ab-empty,
+  /* docstudio.css */
+  .ds-card-d, .ds-draft-open, .ds-label, .ds-in, .ds-mini, .ds-items-h, .ds-add, .ds-path-hint, .ds-guide-tab, .ds-guide-tip,
+  /* emailsummary.css */
+  .es-note, .es-setup ol, .es-table,
+  /* extras.css */
+  .otd-when, .otd-item, .hl-sub, .hl-jump, .hl-go, .rl-add, .rl-meta, .eh-sub, .eh-quad-sub, .eh-pill, .eh-hint, .eh-tray-head,
+  .eh-add-btn, .bl-title, .bl-group, .bl-row, .bl-snippet, .fc-sub, .fc-progress, .fc-src, .fc-add, .fc-row-q, .fc-row-meta,
+  .wr-stat span, .wr-label, .wr-save, .wr-sub, .wr-move, .wr-past, .wr-past-date, .wr-saved-note, .wr-week-title, .wr-entry-label,
+  .wr-none, .cal-task, .cal-task-more, .wr-mini-btn, .wr-preview-label, .wr-preview-text, .wr-autosave, .sk-btn, .sk-action,
+  .sk-pick-empty, .sk-pick-create, .gr-sub, .ds-sub, .ds-include, .ds-status, .ds-pick-sub, .ds-pick-empty, .ds-pick-create,
+  /* filedash.css */
+  .fd-drop-sub, .fd-drop-mini, .fd-ctrl-l, .fd-angle, .fd-dash-sub, .fd-kpi-l, .fd-chart-t, .fd-sec-t, .fd-insight, .fd-quote,
+  .fd-sample,
+  /* hub.css */
+  .nav-item.nav-child, .hub-tab, .hub-subtabs .hub-tab, .nav-mode-sub,
+  /* insights.css */
+  .ins-empty-btn,
+  /* jobnav.css */
+  .jn-ol li, .jn-ul li, .jn-url, .jn-card-d, .jn-tip, .jn-tip-lg, .jn-chip, .jn-tbl, .jn-tbl th, .jn-disclaimer, .jn-qa,
+  .jn-check-cat, .jn-ats-row, .jn-neg-h, .jn-cv-note, .jn-form-sec, .jn-role-title, .jn-ats summary,
+  /* notebook.css */
+  .nb-tb-btn, .nb-tb-btn-wide, .nb-tb-select, .nb-tb-dir, .nb-export-dd-item, .nb-topics-col .btn, .nb-topic, .nb-editor-col
+  .card.stack > div:first-child, .nb-status-bar, .nb-sidebar-title, .nb-sb-smart, .nb-tpl-name, .nb-tpl-desc, .nb-mood-label,
+  .nb-mood-textarea, .nb-mood-input, .nb-tpl-btn-primary, .nb-tpl-btn-secondary, .nb-tpl-edit-banner, .nb-tpl-banner-save,
+  .nb-tpl-banner-cancel, .nb-entity-badge, .nb-note-tag, .nb-tag-input, .nb-tag-dd-item, .nb-tag-cloud-pill,
+  .nb-tag-cloud-count, .nb-tag-cloud-empty,
+  /* palette.css */
+  .plt-group, .plt-sub, .plt-hint,
+  /* pmkit.css */
+  .pmk-caps, .pmk-cmd, .pmk-when, .pmk-check, .pmk-fw-use, .ess-cmd, .ess-answer, .ess-dsec, .ess-conf, .ess-hit, .ess-hit-meta,
+  .ess-stats, .ess-feat, .ess-qt-row, .ess-flow .step,
+  /* prompts.css */
+  .prompts-count, .prompts-bulk .btn, .prompt-skill, .prompt-skill .tag, .prompt-copy, .prompt-builtin-tag, .prompt-body-actions
+  .btn-mini, .prompt-form label, .prompt-form textarea,
+  /* settings.css */
+  .settings-card-sub, .settings-opt,
+  /* syncdiag.css */
+  .sd-box footer small,
+  /* tripmap.css */
+  .tm-btn, .tm-search-input, .tm-search-name, .tm-search-sub, .tm-search-empty, .tm-side-missing, .tm-action-btn, .tm-input,
+  .tm-empty, .tm-trip-title, .tm-trip-meta, .tm-day-chip, .tm-day-title, .tm-stop-name, .tm-stop-time, .tm-stop-del,
+  .tm-stop-input, .tm-map-pick, .tm-stop-pop-name, .tm-stop-pop-meta, .tm-route-info, .tm-route-info-head, .tm-route-alt-btn,
+  .tm-prompt-preview, .tm-import-ta, .tm-import-msg, .tm-help-muted, .tm-help-controls,
+  /* tripplanner.css */
+  .tp-step, .tp-kind-sub, .tp-q-hint, .tp-choice-sub, .tp-kid-add, .tp-kid-chip, .tp-kid-empty, .tp-dest-why, .tp-dest-meta,
+  .tp-form-err, .tp-option-overview, .tp-surprise-cost, .tp-block-when, .tp-block-cost, .tp-block-desc, .tp-day-foot,
+  .tp-budget-table thead th,
+  /* voice.css */
+  .vm-sub, .vm-meta, .vm-act, .vm-status, .vm-vid-len-lbl, .vm-vid-len, .vm-vid-hint, .vm-tab-pop, .vm-tab-pop .vm-tab-help-note,
+  .vm-tab-help, .vm-tab-help-note, .vm-rec-pill, .vm-pill-stop, .vm-restore-btn, .vm-bk-close, .vm-bk-sub, .vm-bk-meta,
+  .vm-bk-btn, .vm-bk-have,
+  /* wyckoff.css */
+  .wk-chip, .wk-info, .wk-dash-btn,
+  /* layout.css */
+  .toast:not(.with-action), .brand-sub, .crumbs, .search, .date-chip { font-size: 14px; }
+
+  .prompt-copy, .prompt-body-actions .btn-mini, .nb-topic .t-count, .nb-topic .t-name, .nb-sidebar-title span { font-size: 14px !important; }   /* כך גם בקובץ של המסך */
+  .goal-add .btn, .notes-layout .row > .btn { flex: none; white-space: nowrap; }   /* "+ הוסף" בשורה אחת */
+
+  /* גודל שנכתב ישירות בקוד של המסך */
+  :is(#view, #sidebar) :is([style*="font-size: 10px"], [style*="font-size: 11px"], [style*="font-size: 12px"], [style*="font-size: 12.5px"], [style*="font-size: 13px"]):not(:is([contenteditable], .note-body, .wr-content, .jn-prev-page, .ds-prev, .wk-report) *) { font-size: 14px !important; }
+}
