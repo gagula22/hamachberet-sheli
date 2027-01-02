@@ -193,16 +193,12 @@
         });
       });
 
-      document.getElementById('globalSearch').addEventListener('input', (e) => {
-        const q = e.target.value.trim().toLowerCase();
-        if (!q) return;
-        const notes = Store.get('notes') || [];
-        const match = notes.find(n => (n.title + ' ' + n.body).toLowerCase().includes(q));
-        if (match) {
-          sessionStorage.setItem('openNoteId', match.id);
-          location.hash = '#/notes';
-        }
-      });
+      // תיבת החיפוש פותחת את רשימת התוצאות (Ctrl+K), עם מה שכבר הוקלד בה
+      const search = document.getElementById('globalSearch');
+      const openSearch = () => { const q = search.value; search.value = ''; if (window.Palette) Palette.open(q); };
+      search.addEventListener('click', openSearch);
+      search.addEventListener('input', (e) => { if (!e.isComposing) openSearch(); });
+      search.addEventListener('compositionend', openSearch);
     },
 
     render() {
@@ -271,7 +267,8 @@
       return name ? `${part}, ${name}` : part;
     },
 
-    toast(msg) {
+    // action: { label, run, ms } — כפתור בתוך ההודעה, שנשארת ms אלפיות שנייה
+    toast(msg, action) {
       let t = document.querySelector('.toast');
       if (!t) {
         t = document.createElement('div');
@@ -279,9 +276,13 @@
         document.body.appendChild(t);
       }
       t.textContent = msg;
+      t.setAttribute('role', 'status');
+      t.classList.toggle('with-action', !!action);
+      const hide = () => t.classList.remove('show');
+      if (action) t.appendChild(App.el('button', { type: 'button', onClick: () => { hide(); action.run(); } }, action.label));
       t.classList.add('show');
       clearTimeout(App._toastTimer);
-      App._toastTimer = setTimeout(() => t.classList.remove('show'), 1600);
+      App._toastTimer = setTimeout(hide, action ? action.ms : 1600);
     },
 
     el(tag, attrs = {}, children = []) {
