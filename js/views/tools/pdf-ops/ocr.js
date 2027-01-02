@@ -90,7 +90,10 @@
         console.error('[pdf-ocr]', e);
         if (worker) { try { await worker.terminate(); } catch (e2) {} }
         window.PdfOps.setStatus(status, 'שגיאה ב-OCR: ' + (e && e.message ? e.message : ''), 'err');
-      } finally { goBtn.disabled = false; goBtn.textContent = t; }
+      } finally {
+        if (pdf) pdf.destroy();   // בלי זה pdf.js מחזיק את כל הקובץ עד רענון
+        goBtn.disabled = false; goBtn.textContent = t;
+      }
     }
 
     return App.el('div', { class: 'card' }, [
