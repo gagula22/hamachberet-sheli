@@ -222,8 +222,10 @@
     loadTombs();
     const r = M.merge({
       key, local: before, cloud, base: base[key] || (o.cached ? M.byId(cloud) : undefined), first, gone: o.gone,
-      tombs: tombs[key] || {}, own: (id, c) => !!known[key].get(id) && known[key].get(id).has(M.printOf(c))
+      tombs: tombs[key] || {}, own: (id, c) => !!known[key].get(id) && known[key].get(id).has(M.printOf(c)),
+      unseen: (id, c) => Store.unseenByDraft(key, c)
     });
+    Store.draftMerged(key);
     const old = base[key];
     base[key] = new Map(cloud.filter(c => c && c.id != null).map(c => [String(c.id), M.copyOf(c)]));
     r.doubt.forEach(id => base[key].set(id, old.get(id)));
@@ -639,6 +641,10 @@
       Store.set(key, Store.get(key).concat(copy));
       announceCopies(key, [copy]);
     },
+
+    // האם הגוף הזה הגיע ממכשיר אחר, ועורך פתוח עוד לא הציג אותו (Store.keepDraft)
+    isForeign(key, id, body) { return !!foreignBody[key] && body !== undefined && foreignBody[key].get(String(id)) === body; },
+    announceCopies: announceCopies,
 
     flush() {
       if (!this.enabled || !userId) return Promise.resolve();
