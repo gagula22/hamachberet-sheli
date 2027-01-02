@@ -25,6 +25,7 @@
       if (!editor.isConnected) return;   // עורך שכבר הוחלף: הגובה 0, ומספר העמודים היה נרשם כ-1
       stage.querySelectorAll('.nb-page-label').forEach(l => l.remove());
       const pageH = 1100;
+      if (!editor.scrollHeight) return;  // עורך מוסתר (רשימת הפתקים בטלפון): אין מה למדוד
       const count = Math.max(1, Math.ceil(editor.scrollHeight / pageH));
       for (let i = 0; i < count; i++) {
         const lbl = App.el('div', {
@@ -37,7 +38,8 @@
       if (count !== stored) {
         topic.pageCount = count;
         const list = getTopics().map(t => t.id === topic.id ? { ...t, pageCount: count } : t);
-        Store.set('topics', list);
+        // ⚠️ _local ולא set: מספר העמודים תלוי ברוחב המסך. כששלחנו אותו, טלפון ומחשב כתבו לענן בלי סוף
+        Store._local('topics', list);
       }
     }
 

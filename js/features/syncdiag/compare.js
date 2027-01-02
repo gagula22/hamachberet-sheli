@@ -59,6 +59,8 @@
 
   // 'same' | 'heavy' (הטקסט זהה, המדיה נשארה במכשיר) | 'cut' | 'diff'
   function compareTopic(local, cloud) {
+    // מספר העמודים תלוי ברוחב המסך, והבדל בו אינו הבדל בפתק
+    local = Object.assign({}, local, { pageCount: 0 }); cloud = Object.assign({}, cloud, { pageCount: 0 });
     var ls = isStripped(local), cs = isStripped(cloud);
     if (cs && String(cloud.body || '').length === CUT) return 'cut';
     if (canon(local) === canon(cloud)) return ls ? 'heavy' : 'same';

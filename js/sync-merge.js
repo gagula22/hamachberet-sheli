@@ -18,11 +18,12 @@
 
   const stamp = i => (i && (i.updatedAt || i.createdAt)) || 0;
   const byId = list => new Map((list || []).filter(i => i && i.id != null).map(i => [String(i.id), i]));
+  // pageCount תלוי ברוחב המסך: הוא נוסע עם הפתק, אבל הבדל בו לבדו אינו שינוי, וכל מכשיר שומר את שלו
   function sameItem(a, b) {
     if (a === b) return true;
     if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
-    for (const k in a) if (!sameItem(a[k], b[k])) return false;
-    for (const k in b) if (a[k] === undefined && b[k] !== undefined) return false;
+    for (const k in a) if (k !== 'pageCount' && !sameItem(a[k], b[k])) return false;
+    for (const k in b) if (k !== 'pageCount' && a[k] === undefined && b[k] !== undefined) return false;
     return true;
   }
   // העתק עמוק שחולק את המחרוזות (תמונות לא מוכפלות). המסכים משנים פריטים במקום, ולכן base חייב להיות העתק.
@@ -97,6 +98,35 @@
     return c;
   }
 
+  // ── שחזור מגיבוי ──
+  // אותו תוכן, אלא שהאתר כיווץ מאז את התמונות או העביר אותן לקובצי ענן
+  const IMG_TAG = /<img\b[^>]*>/g, srcOf = t => (/ src="([^"]*)"/.exec(t) || [])[1] || '';
+  function shrunk(now, then) {
+    const a = body(now).match(IMG_TAG) || [], b = body(then).match(IMG_TAG) || [];
+    const rest = x => body(x).replace(IMG_TAG, '<img>');
+    return a.length === b.length && rest(now) === rest(then) && a.every((t, i) => {
+      const s = srcOf(t), old = srcOf(b[i]);
+      return s === old || / data-fsimg=/.test(t) || (/^data:image\/(webp|jpeg)/.test(s) && /^data:image/.test(old) && s.length < old.length);
+    });
+  }
+  /* x = הפתק במכשיר, p = אותו פתק בגיבוי. הגיבוי נכנס לפתק, ומה שנכתב אחריו נשמר כעותק מהתנגשות.
+   * מחזיר { item, copy } */
+  function restore(key, x, p) {
+    const newer = stamp(x) >= stamp(p), r = { item: p, copy: null };
+    if (newer && sameItem(Object.assign({}, x, { updatedAt: 0 }), Object.assign({}, p, { updatedAt: 0 }))) return { item: x, copy: null };
+    // שחזור הוא עריכה של עכשיו. אחרת רענון או מכשיר אחר היו רואים גרסה ישנה ומבטלים אותו
+    if (newer && p.updatedAt) r.item = Object.assign({}, p, { updatedAt: Math.max(Date.now(), stamp(x) + 1) });
+    if (!(key in COPY_KEYS)) return r;
+    const bare = isStripped(p) && hasMedia(x);     // גיבוי ממכשיר שאין בו התמונות, והן נמצאות כאן
+    const withBody = b => { r.item = Object.assign({}, r.item, { body: b }); delete r.item._imgStripped; return r; };
+    if (sameText(x, p)) return bare ? withBody(x.body) : r;
+    if (newer && shrunk(x, p)) return withBody(x.body);
+    const full = bare && graft(p, x);
+    if (full) withBody(full.body);
+    if (newer || (bare && !full)) r.copy = conflictCopy(key, x);
+    return r;
+  }
+
   /* o: { key, local, cloud, base: Map|undefined, own(id, c) — האם המכשיר הזה כבר שלח או ראה את הגרסה c, tombs: {id: tomb}, first, gone: Set של פתקים שהשרת אישר שאינם }
    * מחזיר { items, push: האם יש מה לשלוח, clear: סימוני מחיקה שפג תוקפם, foreign: [id] שהתחלפו בגרסת הענן, copies: [עותקים חדשים],
    * doubt: [id] שחסרים בתשובה מהענן. הם נשארים במכשיר עד שהשרת מאשר שנמחקו } */
@@ -119,6 +149,7 @@
         if (!v) { v = c; if (keepBoth) addCopy(l); else v = l; }
       }
       r.foreign.push(id);
+      if (l && v !== l && l.pageCount !== undefined) v = Object.assign({}, v, { pageCount: l.pageCount });
       return v;
     }
     function both(id, l, c, b) {
@@ -184,5 +215,5 @@
     return r;
   }
 
-  window.SyncMerge = { merge, byId, stamp, sameItem, copyOf, cloudForm, inCloud, tombOf, tombHolds, printOf, sameText, conflictCopy };
+  window.SyncMerge = { merge, byId, stamp, sameItem, copyOf, cloudForm, inCloud, tombOf, tombHolds, printOf, sameText, conflictCopy, restore };
 })();

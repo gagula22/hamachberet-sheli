@@ -108,9 +108,9 @@
               class: 'ab-restore',
               onClick: () => {
                 if (!confirm('לשחזר את הנתונים מ-' + s.dateKey + '?\nהמצב הנוכחי יישמר קודם כצילום-בטיחות של היום.')) return;
-                restore(s.dateKey).then(() => {
-                  App.toast('♻️ הנתונים שוחזרו מ-' + s.dateKey);
-                  setTimeout(() => location.reload(), 800);
+                restore(s.dateKey).then(copies => {
+                  DataBackup.announce('♻️ הנתונים שוחזרו מ-' + s.dateKey + (copies ? '.' : ''), copies);
+                  setTimeout(() => location.reload(), copies ? 7000 : 800);
                 }).catch(() => App.toast('השחזור נכשל'));
               }
             }, 'שחזר')

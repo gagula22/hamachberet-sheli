@@ -30,8 +30,8 @@
           const file = importInput.files && importInput.files[0];
           if (!file) return;
           try {
-            await Store.importJSON(file);
-            if (window.App) App.toast('הנתונים יובאו ✓ — מסנכרן לענן…');
+            const copies = await Store.importJSON(file);
+            if (window.App) announce('הנתונים יובאו ✓ — מסנכרן לענן…', copies);
           } catch {
             if (window.App) App.toast('שגיאה בקריאת הקובץ');
           }
@@ -68,9 +68,9 @@
             if (!text) { App.toast('אין טקסט להדביק'); return; }
             try {
               const file = new File([text], 'data.json', { type: 'application/json' });
-              await Store.importJSON(file);
+              const copies = await Store.importJSON(file);
               overlay.remove();
-              App.toast('הנתונים יובאו ✓ — מסנכרן לענן…');
+              announce('הנתונים יובאו ✓ — מסנכרן לענן…', copies);
             } catch { App.toast('שגיאה — ודא שהטקסט הוא JSON תקין'); }
           });
         });
@@ -85,5 +85,14 @@
     return `background:${bg};color:${color};border:1px solid ${color}33;padding:6px 12px;` +
            `border-radius:8px;font-size:12px;font-weight:600;font-family:inherit;`;
   }
-  window.DataBackup = { renderBar: renderBar };
+  // מה שנכתב אחרי הגיבוי נשמר בצד (Store.importJSON מחזיר כמה עותקים נוצרו)
+  function announce(text, n) {
+    if (n) text += n === 1 ? ' פתק אחד נערך אחרי הגיבוי. הגרסה החדשה שלו נשמרה לידו כ״עותק מהתנגשות״'
+      : ' ' + n + ' פתקים נערכו אחרי הגיבוי. הגרסאות החדשות שלהם נשמרו לידם כ״עותק מהתנגשות״';
+    App.toast(text);
+    if (!n) return;
+    clearTimeout(App._toastTimer);               // ההודעה הרגילה נעלמת אחרי 1.6 שנ', וזאת חשובה מדי
+    App._toastTimer = setTimeout(() => { const t = document.querySelector('.toast'); if (t) t.classList.remove('show'); }, 12000);
+  }
+  window.DataBackup = { renderBar: renderBar, announce: announce };
 })();

@@ -285,6 +285,28 @@
   }
   function trackAll() { Object.keys(state).forEach(k => track(k, false)); }
 
+  // לפני ייבוא: מה שנכתב אחרי הגיבוי לא נדרס בלי עותק. מחזיר כמה עותקים נוצרו.
+  function keepNewer(parsed) {
+    const M = window.SyncMerge, on = !!(window.FirebaseSync && FirebaseSync.enabled);
+    let copies = 0;
+    if (!M) return copies;
+    Object.keys(state).forEach(k => {
+      if (!isList(state[k]) || (parsed[k] !== undefined && !isList(parsed[k]))) return;
+      const mine = M.byId(state[k]), theirs = M.byId(parsed[k]), extra = [];
+      const list = (parsed[k] || []).map(p => {
+        const x = mine.get(String(p.id));
+        if (!x) return p;
+        const r = M.restore(k, x, p);
+        if (r.copy && !theirs.has(r.copy.id)) { extra.push(mine.get(r.copy.id) || r.copy); theirs.set(r.copy.id, r.copy); copies++; }
+        return r.item;
+      });
+      // מחובר: פתק שאין בגיבוי ממילא חוזר מהענן. אם הוא עוד לא נשלח, בלי זה הוא היה אובד
+      if (on) mine.forEach((x, id) => { if (!theirs.has(id)) extra.push(x); });
+      if (parsed[k] || extra.length) parsed[k] = list.concat(extra);
+    });
+    return copies;
+  }
+
   const Store = {
     get(key) { return key ? state[key] : state; },
 
@@ -366,15 +388,16 @@
         reader.onload = () => {
           try {
             const parsed = JSON.parse(reader.result);
+            const copies = loaded ? keepNewer(parsed) : 0;
             state = Object.assign(structuredClone(DEFAULTS), parsed);
             Object.keys(state).forEach(touch);
-            trackAll();   // פתק שלא נמצא בגיבוי לא נחשב "נמחק": הוא יחזור מהענן
+            trackAll();   // פתק שלא נמצא בגיבוי לא נחשב "נמחק"
             saveNow();
             emit();
             if (window.FirebaseSync && FirebaseSync.enabled) {
               Object.keys(state).forEach(k => FirebaseSync.push(k, state[k]));
             }
-            resolve();
+            resolve(copies);
           } catch (e) {
             reject(e);
           }
