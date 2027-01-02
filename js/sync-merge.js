@@ -38,7 +38,8 @@
   // ── מדיה ──
   const body = t => String((t && t.body) || '');
   const strip = html => html.replace(IMG_RE, GIF_SRC).replace(FILE_RE, 'data-content=""');
-  const isStripped = t => !!t && (t._imgStripped === true || body(t).indexOf(GIF) > -1);
+  // data-content="" הוא תמיד קובץ חסר: קובץ ענן מסומן ב-data-fs, בלי data-content (media.js)
+  const isStripped = t => !!t && (t._imgStripped === true || body(t).indexOf(GIF) > -1 || body(t).indexOf('data-content=""') > -1);
   function hasMedia(t) {
     return (body(t).match(IMG_RE) || []).some(s => s.indexOf(GIF) < 0) || body(t).search(FILE_RE) > -1;
   }
@@ -63,6 +64,12 @@
     });
     if (!isStripped({ body: out.body })) delete out._imgStripped;
     return out;
+  }
+  // ההפך: הגרסה המקומית נשלחת, וחסרה בה מדיה שקיימת בענן. משלימים אותה, כדי שלא תימחק משם.
+  function refill(l, c) {
+    if (!isStripped(l) || !hasMedia(c)) return l;
+    const g = graft(l, c);
+    return g && g.body !== l.body ? g : l;
   }
   const sameText = (a, b) => isStripped(a) || isStripped(b) ? strip(body(a)) === strip(body(b)) : body(a) === body(b);
 
@@ -152,13 +159,20 @@
       if (l && v !== l && l.pageCount !== undefined) v = Object.assign({}, v, { pageCount: l.pageCount });
       return v;
     }
+    function keep(id, l, c, b) {                    // הגרסה המקומית נשארת ונשלחת
+      const v = refill(l, c);
+      r.push = true;
+      if (v !== l) r.foreign.push(id);
+      else if (!b && keepBoth && isStripped(l) && hasMedia(c) && !graft(l, c)) addCopy(c);
+      return v;
+    }
     function both(id, l, c, b) {
       if (inCloud(l, c)) return l;
       const there = b ? !sameItem(c, b) && !own(id, c) : !own(id, c);
       // בטעינה, גרסה מקומית ישנה ממה שכבר ראינו בענן היא שמירה שלא הושלמה, ולא עריכה
       const here = !b || (!inCloud(l, b) && !(o.first && stamp(l) < stamp(b)));
       if (!there) {
-        if (here || stamp(l) > stamp(c)) { r.push = true; return l; }
+        if (here || stamp(l) > stamp(c)) return keep(id, l, c, b);
         return take(id, l, c, b);
       }
       if (b && !here && stamp(c) >= stamp(b)) return take(id, l, c, b);
@@ -166,7 +180,7 @@
       const localWins = stamp(l) >= stamp(c);
       // בלי base אי אפשר לדעת אם זו התנגשות או מכשיר שלא עודכן: החדש נשאר, בלי עותק
       if (b && keepBoth && !sameText(l, c)) addCopy(localWins ? c : l);
-      if (localWins) { r.push = true; return l; }
+      if (localWins) return keep(id, l, c, b);
       return take(id, l, c, b);
     }
 
@@ -215,5 +229,5 @@
     return r;
   }
 
-  window.SyncMerge = { merge, byId, stamp, sameItem, copyOf, cloudForm, inCloud, tombOf, tombHolds, printOf, sameText, conflictCopy, restore };
+  window.SyncMerge = { merge, byId, stamp, sameItem, copyOf, cloudForm, inCloud, tombOf, tombHolds, printOf, sameText, conflictCopy, restore, refill };
 })();

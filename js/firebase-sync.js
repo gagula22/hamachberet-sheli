@@ -294,9 +294,11 @@
     if (!live[key] || !base[key]) { await askServer(key, plan); plan = planList(key); }
 
     // שחזור מגיבוי ישן הוא עריכה של עכשיו. בלי זה מכשיר אחר היה רואה גרסה ישנה ומבטל את השחזור.
+    // וגם: תמונה או קובץ שחסרים כאן וקיימים בענן לא נמחקים משם (עורך שהציג את הפתק לפני שהם הגיעו).
     const B = base[key], restored = new Map();
-    plan.sets.forEach((x, id) => {
-      const b = B.get(id);
+    plan.sets.forEach((was, id) => {
+      const b = B.get(id), x = b ? M.refill(was, b) : was;
+      if (x !== was) restored.set(id, x);
       if (b && b.updatedAt && M.stamp(x) < M.stamp(b)) restored.set(id, { ...x, updatedAt: Math.max(Date.now(), b.updatedAt + 1) });
     });
     if (restored.size) {
