@@ -48,6 +48,7 @@
   ⚠️ קובץ של עמוד עצל = שורה בקבוצה שלו ב-`LAZY_GROUPS`, **לא** תגית `<script>`.
 - **בוצע (2.1.2027):** עדכון מהענן לא מוחק לחיצה או טקסט שעוד לא נשמר (`redraw`, `NO_CLOUD_ROUTES`). ARCHITECTURE §15. בדיקה: `redraw_check.py`.
   ⚠️ מסך חדש שלא מציג נתוני Store ⇒ להוסיף ל-`NO_CLOUD_ROUTES` ב-`app.js`.
+- **בוצע (2.1.2027, ממתין לאישור):** תיבת החיפוש פותחת את רשימת התוצאות · `App.toast` מקבל כפתור (`{label, run, ms}`).
 - **זהירות:** זהו הקובץ שהכי הרבה פרויקטים נוגעים בו — כל שינוי כאן מחייב בדיקת כל המסכים.
   ⚠️ מאז SW v3: קובץ ששונה בלי הקפצת `?v=` **לא יגיע לעולם** למחשב שכבר ביקר.
 
@@ -87,9 +88,10 @@
 - **זהירות:** כל צילום הוא עותק מלא של המחברת. לא קוראים את כולם יחד (`getAll`), רק `getKeys` ו-`getOne` (2.1.2027).
 
 ### P-05 · עיצוב גלובלי וערכות נושא
-- **בבעלות:** `css/tokens.css`, `css/layout.css`, `css/components.css`, `js/features/theme/` (`window.Theme`), `css/features/theme-dark.css`
+- **בבעלות:** `css/tokens.css`, `css/layout.css`, `css/components.css`, `js/features/theme/` (`window.Theme`), `css/features/theme-dark.css`, `css/features/labels.css`
 - **מהות:** טוקנים, grid, sidebar/topbar, מצב כהה (רק ב-theme-dark.css!), גודל גופן, boot סינכרוני בלי הבזק.
 - **סטטוס:** ✅ יציב
+- **בוצע (2.1.2027, ממתין לאישור):** כותרות, כפתורים והודעות קריאים בכהה · כיתוב קטן ל-14px במחשב (`labels.css`) · שדה המטרות בטלפון בשורה שלמה.
 - **זהירות (ARCHITECTURE §15):** `html{zoom:0.8}` + `--page-unzoom` חייבים להישאר מסונכרנים ב-layout.css; כל `100vh` חדש חייב `* var(--page-unzoom,1)`. דף העורך נשאר בהיר גם בכהה — בכוונה.
 
 ### P-06 · ניווט, קיבוץ ו-hub
@@ -108,6 +110,7 @@
 ### P-10 · עץ נושאים ופריסה
 - **בבעלות:** `js/views/notebook/index.js` (`window.nbTree/nbCore/nbActive`)
 - **מהות:** עץ הנושאים, sidebar פנימי, layout, החלפת-פאנלים במובייל.
+- **בוצע (2.1.2027, ממתין לאישור):** פתיחת פתק מבחוץ מציגה בטלפון את הפתק, לא את הרשימה.
 - **בוצע (7.7.2026, `a041e04`, index.js v=49 + app.js v=38):** תיקון **ריצוד + קפיצה-לראש** אחרי רענון/חזרה-למסך. זיכרון-גלילה: `render()` מחזיר את `window.scrollY` של הנושא הפעיל (הד-ענן/חזרה = שומר מקום; מעבר-נושא = ראש) + persist ל-`sessionStorage['nb.scroll']` לרענון (מזריע `lastScrollY`). ב-app.js (P-01): `viewIn` רק במעבר-מסך אמיתי (מבטל ריצוד). ARCHITECTURE §15. ⚠️ אזהרה זו הופרכה ב-15.7 — ראה השורה הבאה.
 - **בוצע (15.7.2026, `ba4b6ca`, index.js v=50):** 🐞 **הבאג חזר — "חוזרים מחלון אחר/וורד והמיקום קופץ לראש".** השורש: תיקון ה-vh-unzoom (8.7) הפך את `max-height:100%` של `.nb-editor-col` (שיש לה `overflow-y:auto` מאז יוני) לקאפ אמיתי — **ציר-הגלילה עבר מהחלון לתוך העמודה**, וזיכרון-הגלילה נשאר על `window.scrollY` המת. התיקון: מעקב אחרי **שני** הגוללים (window למובייל + `.nb-editor-col` בדסקטופ, דרך מאזין scroll ב-capture ברמת document ששורד כל rebuild), persist של `{id, y, colY}` ל-`sessionStorage`, ושחזור שני הצירים אחרי כל render עם retries קצרים (תמונות גדלות ב-decode) שנעצרים כשהמשתמש גולל. ARCHITECTURE §15.7. ⚠️ **כלל:** כל שינוי overflow/height על `.nb-editor-col`/`.nb-layout` מחייב בדיקת זיכרון-גלילה.
 
@@ -162,13 +165,15 @@
 ### P-20 · יומן
 - **בבעלות:** `js/views/calendar.js`, `daily.js`, `weekly.js`, `monthly.js`
 - **מהות:** ניתוב `#/planner/*`, ציר-זמן יומי, drag-drop שבועי, לוח חודשי.
+- **בוצע (2.1.2027, ממתין לאישור):** `DailyView.show`, `WeeklyView.show` לפתיחת תאריך מסוים.
 - **בוצע (5.7.2026, קומיט `5157453`):** בשבועי — כפתור 📅 על כל משימה מעביר ל**כל תאריך**
   (בורר-תאריכים נייטיבי, `showPicker`; value בפורמט `YYYY-MM-DD` = בדיוק `Store.dateKey`,
   אפס המרות). גרירה נשארה להזזה בתוך השבוע המוצג. CSS של `.pill-move` ב-`components.css`
   (ליד `.pill-del`; opacity .35 גם בלי hover — נגיש במגע).
 
 ### P-21 · משימות וסדר-יום
-- **בבעלות:** `js/views/todos.js`, `js/views/eisenhower/` (מפתח `eisenhower`)
+- **בבעלות:** `js/views/todos.js`, `js/views/eisenhower/` (מפתח `eisenhower`), `js/components/undo-delete.js`
+- **בוצע (2.1.2027, ממתין לאישור):** "ביטול" ל-6 שנ' אחרי מחיקה (`window.UndoDelete`). ARCHITECTURE §5ד.
 - **משימות פתוחות:**
   - [ ] איחוד מערכת המשימות (מפת הדרכים — todos מפוזרים בין יומן/משימות)
   - [ ] קנבן למשימות (backlog מאושר-מחקר)
@@ -179,11 +184,13 @@
 
 ### P-23 · תקציב ומטרות
 - **בבעלות:** `js/views/budget.js`, `goals.js`
+- **בוצע (2.1.2027, ממתין לאישור):** תקציב לפי חודש, החדש למעלה, תנועות בלי תאריך בנפרד · ביטול מחיקה בשניהם.
 - **backlog:** תקרות תקציב לקטגוריה · תנועות קבועות · דוח חודשי PDF
 
 ### P-24 · סקירה שבועית
 - **בבעלות:** `js/views/weekly-review/` (מפתח `weeklyReviews`)
 - **מהות:** 3 שדות רפלקציה עשירים + תמונות, ארכיון + חיפוש, העברת משימות +7 ימים.
+- **בוצע (2.1.2027, ממתין לאישור):** `WeeklyReviewView.show` פותח שבוע מסוים.
 - **זהירות:** dateKey הוא UTC — עיגון T12:00. כתיבה ל-tasks = רק כפעולת משתמש מפורשת.
 
 ---
@@ -192,6 +199,7 @@
 
 ### P-30 · הערות
 - **בבעלות:** `js/views/notes.js` (משתמש ב-`window.Editable` — לא לשכפל לוגיקת תמונות)
+- **בוצע (2.1.2027, ממתין לאישור):** בקשה לפתוח הערה מסוימת קודמת להערה שהייתה פתוחה.
 
 ### P-31 · קשרים בין נושאים
 - **בבעלות:** `js/features/backlinks/`, `js/views/graph/`, `js/components/topic-open.js` (`window.TopicOpen`)
@@ -200,6 +208,7 @@
 
 ### P-32 · מרכז הדגשות | P-33 · כרטיסיות זיכרון | P-34 · לוח שרטוט | P-35 · רשימת קריאה | P-37 · ביום הזה | P-38 · פרומטים
 - **בבעלות (בהתאמה):** `js/views/highlights/` · `js/views/flashcards/` (מפתח `flashcards`) · `js/views/sketch/` · `js/views/readinglist/` (מפתח `readingList`) · `js/features/onthisday/` · `js/views/prompts/` (מפתח `prompts`, `css/features/prompts.css`)
+- **בוצע (2.1.2027, ממתין לאישור):** P-35 · `ReadingListView.show`.
 - **CSS משותף ל-B7–B16:** `css/features/extras.css` — בלוק מבודד לכל אחריות; מותר לגעת רק בבלוק שלך.
 
 ### P-36 · סריקת מסמך (OCR)
@@ -341,11 +350,13 @@
 
 ### P-60 · העוזר החכם
 - **בבעלות:** `js/views/assistant/` — knowledge.js / engine.js / ui.js + `css/features/assistant.css`
+- **בוצע (2.1.2027, ממתין לאישור):** תוצאה פותחת בדיוק את הפתק · בטלפון הכפתור ליד החיפוש · החיפוש דרך `SiteSearch`.
 - **חוזה תחזוקה:** כל פיצ'ר חדש באתר מוסיף רשומת HELP + מעדכן overview.
 
 ### P-61 · חיפוש מהיר (Ctrl+K)
-- **בבעלות:** `js/features/palette/` (`window.Palette`)
-- **משימות פתוחות:** [ ] חיפוש גלובלי אמיתי בכל התוכן (מפת הדרכים)
+- **בבעלות:** `js/features/palette/` (`window.Palette`, `window.SiteSearch`), `css/features/palette.css`
+- **משימות פתוחות:** [x] חיפוש גלובלי אמיתי בכל התוכן (2.1.2027, ממתין לאישור)
+- **מגבלה:** תוצאה של פתק ממצב רוח ישן פותחת את מסך מצב הרוח, שאין בו תצוגה של ימים קודמים.
 
 ---
 
@@ -354,11 +365,13 @@
 ### P-70 · ניתוח וויקוף עצמאי (חדש)
 - **בבעלות:** `js/views/wyckoff/` — data/engine/chart/index + `css/features/wyckoff.css`
 - **מקור-אמת:** `js/views/wyckoff/CONTRACT.md` — לקרוא לפני כל שינוי. Binance חי, מנוע-חוקים בדפדפן, דוח 3 מטבעות.
+- **בוצע (2.1.2027, ממתין לאישור):** ירוק כהה יותר לכפתור, לקריאות.
 - **זהירות:** אסור לכתוב לתיקיית `wyckoff/` בשורש (נתוני הכלי הישן).
 
 ### P-71 · כרטיס וויקוף ישן (Worker)
 - **בבעלות:** `js/views/dashboard/wyckoff/` — config/api/progress-modal/symbol-picker/card + תיקיית `wyckoff/` (נתונים)
 - **מהות:** Cloudflare Worker + TradingView מקומי.
+- **בוצע (2.1.2027, ממתין לאישור):** רקע הכרטיס דרך `--wk-card-bg`, קריא בכהה.
 
 ---
 
