@@ -505,7 +505,10 @@
           // Real-time update from another device
           const data = snap.data();
           MAIN_DOC_KEYS.forEach(k => {
-            if (data[k] !== undefined) Store._fromCloud(k, unsent(k) ? mergeByKey(k, Store.get(k), data[k]) : data[k]);
+            if (data[k] === undefined) return;
+            const next = unsent(k) ? mergeByKey(k, Store.get(k), data[k]) : data[k];
+            // רק מה שבאמת השתנה: כל כתיבה חוזרת עם כל 8 המפתחות, וקודם המסך צויר מחדש 8 פעמים
+            if (!M.sameItem(next, Store.get(k))) Store._fromCloud(k, next);
           });
         }
       }, () => { if (mainFirst) { mainFirst = false; checkDone(); } });
