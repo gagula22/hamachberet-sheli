@@ -1211,7 +1211,7 @@
   .main:has(.nb-layout) .nb-layout {
     height: auto !important;
     min-height: 100dvh !important;   /* dvh = real visible height on iOS */
-    grid-template-columns: 1fr !important;
+    grid-template-columns: minmax(0, 1fr) !important;   /* ⚠️ לא 1fr: תמונה רחבה מתחה את כל הדף, כולל המלל */
     overflow: visible !important;
   }
   .nb-resizer { display: none !important; }
@@ -1240,6 +1240,8 @@
      last lines clear the fixed bottom navigation bar. */
   .nb-editor-col { height: auto !important; overflow-y: visible !important; }
   .nb-editor { padding: 14px 16px calc(72px + var(--bottom-nav-h, 56px)); }
+  /* תמונות ומסגרות ברוחב קבוע נכנסות לרוחב המלל. תצוגה בלבד: הגודל השמור בפתק לא משתנה */
+  .nb-editor :is(div, p, section, figure, .img-wrap)[style*="width"] { max-width: 100% !important; }
   .nb-note-meta { padding-inline: 16px !important; }
   .nb-editor-col .card.stack > div:first-child { padding-inline: 16px !important; }
 

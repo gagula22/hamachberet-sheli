@@ -616,6 +616,33 @@ figure.nb-img .nb-img-move {
 figure.nb-img:hover .nb-img-move { display: flex; }
 figure.nb-img.nb-img-dragging { opacity: 0.35; pointer-events: none; }
 
+/* ── הגדלת תמונה בטלפון (editable/viewer.js) ───────────────────────────────
+   הכפתור הוא ::before ולא אלמנט, כדי שלא יישמר בתוך הפתק. אותו תנאי מסך כמו ב-viewer.js */
+@media screen and (max-width: 600px), screen and (hover: none) and (pointer: coarse) {
+  :is(.nb-editor, .note-body, .wr-rich) figure.nb-img:not(.nb-img-missing)::before,
+  .nb-editor .img-wrap::before {
+    content: 'הגדלה';
+    position: absolute; right: 10px; bottom: 10px;   /* בלי z-index: לא מעל שורת המצב של העורך */
+    box-sizing: border-box; width: 76px; height: 40px;
+    border-radius: 20px;
+    background: rgba(61, 47, 34, .88); color: #fff;
+    font: 600 15px/40px var(--font-body, sans-serif); text-align: center;
+  }
+  /* תמונה רחבה לא מותחת את מסך ההערות */
+  .notes-layout > * { min-width: 0; }
+  /* תצוגה בלבד: הגודל שנשמר בפתק לא משתנה */
+  :is(.nb-editor, .note-body, .wr-rich) img:not(.file-thumb) { max-width: 100% !important; height: auto !important; }
+  /* בתוך טבלה אחוזים לא מגבילים את הרוחב, ולכן מידה לפי רוחב העורך (cqw) */
+  .nb-editor, .note-body, .wr-rich { container-type: inline-size; }
+  .nb-editor.nb-editor td :is(figure.nb-img, .img-wrap), .note-body.note-body td figure.nb-img { max-width: calc(100cqw - 50px) !important; }
+}
+.img-viewer { position: fixed; inset: 0; z-index: 10050; background: #17120e; overflow: hidden; touch-action: none; }
+.img-viewer img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.img-viewer button { min-width: 48px; min-height: 44px; padding: 0 16px; border: 2px solid #fff; border-radius: 22px; background: #3d2f22; color: #fff; font-size: 16px; font-weight: 600; }
+.img-viewer-top { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: 14px; }
+.img-viewer-zoom { position: absolute; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); left: 0; right: 0; display: flex; justify-content: center; gap: 10px; pointer-events: none; }
+.img-viewer-zoom button { pointer-events: auto; }
+
 /* Drop indicator line shown while dragging image to new position */
 .nb-drop-line {
   height: 3px;
